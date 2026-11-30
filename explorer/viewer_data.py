@@ -29,6 +29,7 @@ def listing_details(snapshots: list[dict]) -> dict[str, dict]:
         configured = []
     for listing in configured:
         entry = details.setdefault(listing.label, {})
+        entry["active"] = True  # listed in listings.json today
         entry["zone"] = listing.zone
         if listing.host:
             entry["host"] = listing.host
@@ -80,7 +81,11 @@ def build_viewer_data(rows: list[dict], details: dict[str, dict] | None = None,
             current["nights"][row["date"]] = _flag(row["available"])
 
     listings: dict[tuple, dict] = {}
+    # Listings removed from listings.json keep their history in data/ but leave the viewer.
+    configured = {k for k, v in (details or {}).items() if v.get("active")}
     for (label, listing_id, observed_date), obs in sorted(latest.items()):
+        if configured and label not in configured:
+            continue
         nights = obs["nights"]
         first = date.fromisoformat(min(nights))
         last = date.fromisoformat(max(nights))

@@ -66,6 +66,8 @@ Edita `listings.json` con tus anuncios:
 - `zone`: texto libre. Los anuncios con la misma zona se agrupan en el resumen.
 - `host`: opcional. Si lo dejas vacío, se usa el nombre del anfitrión que aparece en el anuncio.
 
+Para dejar de seguir un anuncio, bórralo de `listings.json`: su historial se conserva en `data/`, pero sale del visor y de las capturas.
+
 ### Ajustes y notificaciones
 
 ```bash
