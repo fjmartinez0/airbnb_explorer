@@ -187,6 +187,8 @@ tr.click:hover td { background: var(--free); }
 .wrow.inc .b { background: var(--accent); } .wrow.cost .b { background: var(--muted); opacity: .45; } .wrow.sub .b { background: var(--accent); opacity: .6; } .wrow.net .b { background: var(--fg); }
 .wrow.sub, .wrow.net { font-weight: 700; border-top: 1px solid var(--line); padding-top: 4px; }
 .wrow.cost .v { color: var(--muted); }
+.wrow .zero { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1px solid var(--muted); }
+.wrow.neg .b { background: var(--bad); opacity: .8; } .wrow.neg .v { color: var(--bad); }
 @media (max-width: 600px) { .wrow { grid-template-columns: 8.2em minmax(0, 1fr) 5.6em; font-size: 0.78rem; } }
 .rkpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .rkpis .kpi .val.up { color: var(--good); } .rkpis .kpi .val.down { color: var(--bad); }
@@ -483,6 +485,9 @@ function prepare(data) {
   const names = [...new Set(LIST.map(l => l.zone))];
   ZONES = names.map((name, i) => ({ name, color: `var(--z${(i % 6) + 1})`, listings: LIST.filter(l => l.zone === name) }));
   LIST.forEach(l => { l.zoneObj = ZONES.find(z => z.name === l.zone); l.events = events(l); l.last = l.obs[l.obs.length - 1]; });
+  // Precios atípicos: más de 3 veces o menos de un tercio de la mediana de su zona (p. ej. un precio mensual leído como precio por noche).
+  ZONES.forEach(z => { const all = z.listings.flatMap(l => l.quotes.map(q => q.ppn)), m = med(all);
+    z.listings.forEach(l => { l.quotes.forEach(q => q.out = m != null && all.length >= 5 && (q.ppn > 3 * m || q.ppn < m / 3)); l.outliers = l.quotes.filter(q => q.out).length; }); });
 }
 const at = (o, n) => { if (!o) return null; const c = o.s[(n - o.start) / DAY]; return c === "1" ? true : c === "0" ? false : null; };
 function events(l) {
@@ -504,13 +509,14 @@ function events(l) {
 }
 const bookings = (l, from, to = Infinity) => l.events.filter(e => e.type === "new" && !e.block && e.obs > from && e.obs <= to);
 function blocked30(o, start) { let b = 0, n = 0; for (let k = 0; k < 30; k++) { const v = at(o, start + k*DAY); if (v != null) { n++; if (!v) b++; } } return n ? 100*b/n : null; }
-function occupancy(l, from) {
+function occupancy(l, from) { const r = occupancyN(l, from); return r.n ? 100 * r.occ / r.n : null; }
+function occupancyN(l, from) {
   let n = 0, occ = 0;
   for (let t = Math.max(from, l.obs[0].t); t < l.last.t; t += DAY) {
     let seen = null; for (const o of l.obs) { if (o.t > t) break; const v = at(o, t); if (v != null) seen = v; }
     if (seen != null) { n++; if (!seen) occ++; }
   }
-  return n ? 100*occ/n : null;
+  return { n, occ };
 }
 
 function priceStats(quotes) {
@@ -518,7 +524,8 @@ function priceStats(quotes) {
   const mWe = med(we), mWd = med(wd);
   return { n: all.length, med: med(all), we: mWe, wd: mWd, premium: mWe && mWd ? 100 * (mWe / mWd - 1) : null };
 }
-const quotesIn = (l, from, to = Infinity) => l.quotes.filter(q => q.t > from && q.t <= to);
+const quotesIn = (l, from, to = Infinity) => l.quotes.filter(q => !q.out && q.t > from && q.t <= to);
+const MIN_NIGHTS = 7; // noches observadas mínimas para usar la ocupación de un anuncio
 
 /* ---------- Encabezado y aviso ---------- */
 function renderStatus() {
@@ -725,9 +732,9 @@ function setPeriod(v) {
 }
 function priceRows() {
   const from = periodFrom();
-  return LIST.map(l => { const qs = quotesIn(l, from), ps = priceStats(qs), oc = occupancy(l, from);
-    const occ = oc == null ? null : oc / 100, guest = ps.med != null && occ != null ? ps.med * occ * 30 : null;
-    return { l, ppn: ps.med, wd: ps.wd, we: ps.we, occ, quotes: qs.map(q => q.ppn), guest, rev: guest == null ? null : guest * (BASIS === "host" ? 1 - feePct() / 100 : 1) }; });
+  return LIST.map(l => { const qs = quotesIn(l, from), ps = priceStats(qs), on = occupancyN(l, from);
+    const occ = on.n >= MIN_NIGHTS ? on.occ / on.n : null, guest = ps.med != null && occ != null ? ps.med * occ * 30 : null;
+    return { l, nights: on.n, ppn: ps.med, wd: ps.wd, we: ps.we, occ, quotes: qs.map(q => q.ppn), guest, rev: guest == null ? null : guest * (BASIS === "host" ? 1 - feePct() / 100 : 1) }; });
 }
 function renderPrices() {
   const rows = priceRows(), ok = rows.filter(r => r.rev != null), be = breakEven();
@@ -738,7 +745,10 @@ function renderPrices() {
     return { z, zr, n: z.listings.length, p25: qt(all, .25), p50: qt(all, .5), p75: qt(all, .75), quotes: all.length, prem: wd && we ? 100 * (we / wd - 1) : null,
              occ: mean(zr.map(r => r.occ)), rev: qt(zr.map(r => r.rev), .5), above: zr.filter(r => r.rev >= be).length }; });
   const above = ok.filter(r => r.rev >= be).length, best = zs.filter(x => x.zr.length).sort((a, b) => b.above / b.zr.length - a.above / a.zr.length)[0];
-  $("p-lede").innerHTML = `<b>${above} de ${ok.length} anuncios</b> generan más de ${mill(be)} al mes para el ${BASIS === "host" ? "anfitrión" : "huésped (bruto)"}, ${periodLabel()}.` + (best ? ` La zona con más anuncios por encima del equilibrio es <b>${esc(best.z.name)}</b> (${best.above} de ${best.zr.length}).` : "");
+  const few = rows.filter(r => r.ppn != null && r.occ == null), outl = LIST.filter(l => l.outliers);
+  const extra = (few.length ? ` <span class="note" style="display:block;margin-top:6px">${few.length} anuncio${few.length === 1 ? "" : "s"} con menos de ${MIN_NIGHTS} noches observadas aún no entran en el cálculo de ingreso.</span>` : "") +
+    (outl.length ? `<span class="note" style="display:block;margin-top:4px">Se excluyeron precios atípicos (más de 3× o menos de ⅓ de la mediana de su zona) de: ${outl.map(l => esc(l.label)).join(", ")}.</span>` : "");
+  $("p-lede").innerHTML = `<b>${above} de ${ok.length} anuncios</b> generan más de ${mill(be)} al mes para el ${BASIS === "host" ? "anfitrión" : "huésped (bruto)"}, ${periodLabel()}.` + (best ? ` La zona con más anuncios por encima del equilibrio es <b>${esc(best.z.name)}</b> (${best.above} de ${best.zr.length}).` : "") + extra;
   // ingreso vs equilibrio
   const max = Math.max(be * 1.15, ...ok.map(r => r.rev)), pc = v => 100 * v / max;
   $("p-rev").innerHTML = zs.filter(x => x.zr.length).map(x => `<div class="zhead"><i class="sw" style="background:${x.z.color}"></i>${esc(x.z.name)}</div>` +
@@ -822,23 +832,24 @@ function pnl(guest, occ, mgmt) {
 function tradRent() { const canon = A.rentm2 * A.area, noi = canon - A.admin - A.price * A.predial / 100 / 12 - A.price * A.maint / 100 / 12; return { canon, noi, cap: 100 * noi * 12 / A.price }; }
 function renderRent() {
   const z = ZONES[+$("r-mkt").value]; if (!z) return;
-  const rows = priceRows().filter(r => r.l.zone === z.name && r.guest != null), T = tradRent();
+  const all = priceRows().filter(r => r.l.zone === z.name), rows = all.filter(r => r.guest != null), T = tradRent();
   const unit = `una unidad de ${mill(A.price)} y ${fmtA("area", A.area)} m²`;
   const rent = zoneRent(z.name);
-  if (!rows.length) { $("r-lede").textContent = `Aún no hay precios y ocupación suficientes en ${z.name} para el periodo elegido.`; ["r-wf", "r-kpi", "r-grid", "r-per"].forEach(id => $(id).innerHTML = ""); $("r-pernote").textContent = ""; return; }
+  if (!rows.length) { const zl = priceRows().filter(r => r.l.zone === z.name), maxN = Math.max(0, ...zl.map(r => r.nights));
+    $("r-lede").textContent = `Aún no hay datos suficientes en ${z.name}: cada anuncio necesita al menos ${MIN_NIGHTS} noches observadas y precio en el periodo, y el que más tiene lleva ${maxN}. Vuelve en unos días o elige un periodo más largo.`; ["r-wf", "r-kpi", "r-grid", "r-per"].forEach(id => $(id).innerHTML = ""); $("r-pernote").textContent = ""; return; }
   const mk = p => ({ rev: qt(rows.map(r => r.guest), p), occ: qt(rows.map(r => r.occ), p) });
   const m = mk(SCEN), P = pnl(m.rev, m.occ, MGMT), diff = P.cap - T.cap;
   $("r-lede").innerHTML = `Con el mercado de <b>${esc(z.name)}</b> (${periodLabel()}), escenario ${SCEN === .5 ? "base" : SCEN < .5 ? "bajo" : "alto"} y ${MGMT === "op" ? "operador" : "autogestión"}, ${unit} rendiría <b>${pctf(P.cap)}</b> en renta corta frente a <b>${pctf(T.cap)}</b> en arriendo tradicional: ${Math.abs(diff).toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} puntos ${diff >= 0 ? "más" : "menos"}.`;
   const wf = [["inc", "Ingreso (paga el huésped)", P.guest], ["cost", "Comisión Airbnb", -P.airbnb], ["sub", "Ingreso del anfitrión", P.host],
     ["cost", MGMT === "op" ? `Operador (${fmtA("opfee", A.opfee)}%)` : "Limpieza", -P.op], ["cost", "Servicios y consumibles", -P.util], ["sub", "Utilidad operativa", P.operating],
     ["cost", "Administración", -P.admin], ["cost", "Predial", -P.predial], ["cost", "Mantenimiento", -P.maint], ["net", "Utilidad neta mensual", P.noi]];
-  let run = 0; const mx = Math.max(1, P.guest);
-  $("r-wf").innerHTML = wf.map(([k, lab, v]) => { let left, w; if (k === "cost") { run += v; left = 100 * Math.max(0, run) / mx; w = 100 * -v / mx; } else { run = v; left = 0; w = 100 * Math.max(0, v) / mx; }
-    return `<div class="wrow ${k}"><span>${lab}</span><span class="tr"><span class="b" style="left:${left}%;width:${Math.min(100, w)}%"></span></span><span class="v">${mill(v)}</span></div>`; }).join("");
+  let run = 0; const segs = wf.map(([k, lab, v]) => { let a, b; if (k === "cost") { a = run; run += v; b = run; } else { a = 0; b = v; run = v; } return { k, lab, v, a, b }; });
+  const wlo = Math.min(0, ...segs.flatMap(x => [x.a, x.b])), whi = Math.max(1, ...segs.flatMap(x => [x.a, x.b])), wx = v => 100 * (v - wlo) / (whi - wlo);
+  $("r-wf").innerHTML = segs.map(x => `<div class="wrow ${x.k}${x.k !== "cost" && x.v < 0 ? " neg" : ""}"><span>${x.lab}</span><span class="tr">${wlo < 0 ? `<span class="zero" style="left:${wx(0)}%"></span>` : ""}<span class="b" style="left:${wx(Math.min(x.a, x.b))}%;width:${Math.max(0.5, wx(Math.max(x.a, x.b)) - wx(Math.min(x.a, x.b)))}%"></span></span><span class="v">${mill(x.v)}</span></div>`).join("");
   $("r-kpi").innerHTML = [["Cap rate renta corta", pctf(P.cap), `utilidad ${mill(P.noi * 12)}/año ÷ ${mill(A.price + A.furn)}`, diff >= 0 ? "up" : "down"],
     ["Cap rate arriendo tradicional", pctf(T.cap), `canon ${mill(T.canon)}/mes (${cop(A.rentm2)}/m²${rent.src === "defecto" ? ", valor por defecto" : ""})`, ""],
     ["Utilidad neta mensual", mill(P.noi), `tradicional: ${mill(T.noi)}`, P.noi >= T.noi ? "up" : "down"],
-    ["Ocupación del mercado", Math.round(m.occ * 100) + "%", `ingreso ${mill(m.rev)}/mes (huésped) · ${rows.length} anuncios`, ""]]
+    ["Ocupación del mercado", Math.round(m.occ * 100) + "%", `ingreso ${mill(m.rev)}/mes (huésped) · ${rows.length} de ${all.length} anuncios con datos suficientes`, ""]]
     .map(([a, v, h, c]) => `<div class="kpi"><span class="lab">${a}</span><span class="val ${c}">${v}</span><span class="hint">${h}</span></div>`).join("");
   const sc = [[.25, "Bajo (P25)"], [.5, "Base"], [.75, "Alto (P75)"]], cells = sc.map(([p]) => { const mm = mk(p); return ["op", "self"].map(g => pnl(mm.rev, mm.occ, g).cap); }), best = Math.max(...cells.flat());
   $("r-grid").innerHTML = `<thead><tr><th>Escenario</th><th class="n">Operador</th><th class="n">Autogestión</th></tr></thead><tbody>` +

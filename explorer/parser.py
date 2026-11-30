@@ -178,12 +178,16 @@ def parse_quote(display_price: dict | None) -> dict | None:
     primary = display_price.get("primaryLine") or {}
     total = parse_money(primary.get("discountedPrice") or primary.get("price"))
     qualifier = primary.get("qualifier") or ""
-    out = {"total": total, "nights": None, "nightly_rate": None, "cleaning": None,
+    out = {"total": total, "nights": None, "unit": "night", "qualifier": qualifier, "nightly_rate": None, "cleaning": None,
            "service_fee": None, "taxes": None, "discount": None,
            "display_style": display_price.get("displayPriceStyle") or "", "items": ""}
     m = _NIGHTS.search(qualifier)
     if m:
         out["nights"] = int(m.group(1))
+    elif re.search(r"\bmes|month", qualifier, re.I):
+        out["unit"] = "month"   # monthly listings quote "por mes": not a nightly price
+    elif re.search(r"semana|week", qualifier, re.I):
+        out["unit"] = "week"
     lines = []
     for item in _price_items(display_price.get("explanationData") or {}):
         desc, amount = item.get("description") or "", parse_money(item.get("priceString"))

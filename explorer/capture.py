@@ -139,10 +139,13 @@ def _capture_one(context, listing: Listing, stamp: dict, observed_date: str,
             if display:
                 raw_q = RAW_DIR / f"{listing.label}_{listing.listing_id}_{observed_date}_quote.json"
                 raw_q.write_text(json.dumps(display, ensure_ascii=False), encoding="utf-8")
-            if quote and quote["total"]:
+            if quote and quote["total"] and quote["unit"] != "night":
+                price_row.update(status="not_nightly", total=quote["total"], display_style=quote["display_style"],
+                                 items=quote["items"], note=f"precio por {quote['unit']} ({quote['qualifier']}); no se usa como precio por noche")
+            elif quote and quote["total"]:
                 nights = quote["nights"] or stay["nights"]
                 per_night = round(quote["total"] / nights)
-                price_row.update({k: v for k, v in quote.items() if k != "nights"})
+                price_row.update({k: v for k, v in quote.items() if k not in ("nights", "unit", "qualifier")})
                 price_row.update(status="ok", nights=nights, per_night=per_night)
             else:
                 price_row.update(status="no_quote", note="la página no mostró precio para esas fechas")
