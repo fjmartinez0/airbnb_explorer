@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from datetime import date, datetime, timedelta
 
-from .config import CALENDAR_CSV, PRICES_CSV, SNAPSHOTS_CSV, VIEWER_DATA_JS, load_listings
+from .config import CALENDAR_CSV, PRICES_CSV, SNAPSHOTS_CSV, VIEWER_DATA_JS, load_investment, load_listings
 from .storage import read_rows
 
 
@@ -107,6 +107,7 @@ def export_viewer_data() -> None:
     snapshots = read_rows(SNAPSHOTS_CSV)
     data = build_viewer_data(read_rows(CALENDAR_CSV), listing_details(snapshots), capture_runs(snapshots),
                              price_quotes(read_rows(PRICES_CSV)))
+    data["investment"] = load_investment()
     VIEWER_DATA_JS.parent.mkdir(parents=True, exist_ok=True)
     VIEWER_DATA_JS.write_text(
         "window.AIRBNB_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n", encoding="utf-8")

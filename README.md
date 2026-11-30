@@ -41,7 +41,7 @@ airbnb_explorer/
 └── requirements.txt
 ```
 
-Se generan localmente y **no se suben al repositorio**: `listings.json`, `settings.json`, `data/` y `viewer/data.js`.
+Se generan localmente y **no se suben al repositorio**: `listings.json`, `settings.json`, `assumptions.json`, `data/` y `viewer/data.js`.
 
 ## Instalación (macOS)
 
@@ -116,6 +116,21 @@ python3 -m explorer publish
 ```
 
 y en GitHub: **Settings → Pages → Deploy from a branch → `gh-pages` / root**. Por defecto la copia pública omite nombres de anfitriones e IDs de anuncios; la copia local los conserva.
+
+### Precios, ingresos y rentabilidad
+
+El visor tiene dos pestañas más:
+
+- **Precios e ingresos:** ingreso mensual estimado por anuncio (precio mediano × ocupación × 30) contra un punto de equilibrio editable, rango de precios por zona (P25, mediana, P75), precio vs. ocupación, tendencia del precio y resumen por zona.
+- **Rentabilidad:** una calculadora. Escribes precio, área, administración y canon de la unidad que quieres evaluar, eliges la zona de mercado, y muestra la cascada mensual (ingreso → comisión de Airbnb → operador o limpieza → servicios → administración → predial → mantenimiento), el cap rate en renta corta frente al arriendo tradicional, una grilla de escenarios × gestión y el cap rate de la unidad si rindiera como cada anuncio. Los datos de la unidad se guardan en el navegador.
+
+El canon tradicional por zona y los supuestos de costos por defecto van en `assumptions.json` (opcional, no se sube al repositorio):
+
+```bash
+cp assumptions.example.json assumptions.json
+```
+
+Los nombres de `zone_rent_per_m2` deben coincidir con el campo `zone` de `listings.json`. Sin canon para una zona, se usa `default_rent_per_m2` (67.000).
 
 ## Datos generados
 

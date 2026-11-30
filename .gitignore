@@ -13,3 +13,5 @@ __pycache__/
 
 # Ajustes personales (canal de notificaciones)
 settings.json
+projects.json
+assumptions.json

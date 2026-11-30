@@ -1,0 +1,17 @@
+{
+  "zone_rent_per_m2": {
+    "Zona ejemplo": 67000
+  },
+  "assumptions": {
+    "airbnb_fee_pct": 15,
+    "operator_pct": 35,
+    "utilities": 350000,
+    "furnishing": 20000000,
+    "cleaning_per_stay": 60000,
+    "avg_stay_nights": 2.5,
+    "predial_pct": 0.6,
+    "maintenance_pct": 0.5,
+    "default_rent_per_m2": 67000,
+    "break_even_monthly": 4350000
+  }
+}

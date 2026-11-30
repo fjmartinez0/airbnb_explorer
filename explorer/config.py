@@ -20,6 +20,7 @@ BROWSER_PROFILE_DIR = DATA_DIR / "browser_profile"
 VIEWER_DATA_JS = ROOT / "viewer" / "data.js"
 LISTINGS_FILE = ROOT / "listings.json"
 SETTINGS_FILE = ROOT / "settings.json"
+ASSUMPTIONS_FILE = ROOT / "assumptions.json"
 
 DEFAULT_SETTINGS = {
     "ntfy_topic": "",
@@ -83,3 +84,15 @@ def load_listings(path: Path = LISTINGS_FILE) -> list[Listing]:
     if not listings:
         raise SystemExit(f"{path.name} no tiene anuncios válidos.")
     return listings
+
+
+def load_investment(path: Path = ASSUMPTIONS_FILE) -> dict:
+    """assumptions.json: traditional rent per m2 by zone and default cost assumptions (optional file).
+
+    The unit to evaluate (price, area, admin fee) is typed in the viewer, not stored here.
+    """
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {"zone_rent_per_m2": data.get("zone_rent_per_m2", {}),
+            "assumptions": data.get("assumptions", {})}

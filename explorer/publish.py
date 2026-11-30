@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from datetime import datetime
 
-from .config import CALENDAR_CSV, DATA_DIR, PRICES_CSV, ROOT, SNAPSHOTS_CSV
+from .config import CALENDAR_CSV, DATA_DIR, PRICES_CSV, ROOT, SNAPSHOTS_CSV, load_investment
 from .storage import log, read_rows
 from .viewer_data import build_viewer_data, capture_runs, listing_details, price_quotes
 
@@ -37,6 +37,7 @@ def public_data(include_identifiers: bool) -> dict:
         for listing in data["listings"]:
             listing["host"] = ""
             listing["listing_id"] = ""
+    data["investment"] = load_investment()
     data["public"] = True
     return data
 
