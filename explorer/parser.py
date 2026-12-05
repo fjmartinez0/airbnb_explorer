@@ -88,20 +88,29 @@ def parse_review_count(page_text: str) -> str:
     return re.sub(r"[.,]", "", match.group(1)) if match else ""
 
 
-_HOST = re.compile(
-    r"(?:Anfitri[oó]na?|Hospedado por|Hospedada por|Hosted by)\s*:?\s*([^\n·|•]{2,40})", re.I
+# The name must sit on the same line as its label. Crossing a line break used to
+# pick up the listing title after the menu link "Conviértete en anfitrión".
+_HOST_LINE = re.compile(
+    r"^[ \t]*(?:Anfitri[oó]na?[ \t]*:|Hospedad[oa] por|Hosted by)[ \t]*([^\n·|•]{2,40}?)[ \t]*$",
+    re.I | re.M,
+)
+# Fallback: "Conoce al anfitrión" with the name on the next line.
+_HOST_MEET = re.compile(
+    r"^[ \t]*(?:Conoce al anfitri[oó]n|Conoce a tu anfitri[oó]n|Meet your host)[ \t]*\n[ \t]*([^\n]{2,40}?)[ \t]*$",
+    re.I | re.M,
 )
 
 
 def parse_host_name(page_text: str) -> str:
     """Best-effort host name from the listing page text ('' if not found)."""
-    match = _HOST.search(page_text or "")
-    if not match:
-        return ""
-    name = match.group(1).strip()
-    # Drop trailing badges such as "Superanfitrión" or "Superhost".
-    name = re.split(r"\s+(?:Superanfitri|Superhost|\d)", name)[0].strip(" .,")
-    return name
+    for pattern in (_HOST_LINE, _HOST_MEET):
+        match = pattern.search(page_text or "")
+        if match:
+            # Drop trailing badges such as "Superanfitrión" or "Superhost".
+            name = re.split(r"\s+(?:Superanfitri|Superhost|\d)", match.group(1).strip())[0].strip(" .,")
+            if name:
+                return name
+    return ""
 
 
 # ---------------------------------------------------------------------------
