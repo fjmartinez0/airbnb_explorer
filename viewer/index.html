@@ -777,7 +777,7 @@ function renderPrices() {
     $("p-lg1").innerHTML = zs.filter(x => x.zr.length).map(x => `<span><i class="sw" style="background:${x.z.color}"></i>${esc(x.z.name)}</span>`).join(""); }
   // tendencia (mediana móvil 7 días)
   { const from = periodFrom(), days = CAPS.filter(t => t > from);
-    const series = ZONES.map(z => ({ z, pts: days.map(t => ({ t, v: qt(z.listings.flatMap(l => l.quotes.filter(q => q.t > t - 7 * DAY && q.t <= t).map(q => q.ppn)), .5) })).filter(p => p.v != null) })).filter(s => s.pts.length);
+    const series = ZONES.map(z => ({ z, pts: days.map(t => ({ t, v: qt(z.listings.flatMap(l => l.quotes.filter(q => !q.out && q.t > t - 7 * DAY && q.t <= t).map(q => q.ppn)), .5) })).filter(p => p.v != null) })).filter(s => s.pts.length);
     const all = series.flatMap(s => s.pts.map(p => p.v));
     if (days.length < 2 || !all.length) $("p-tr").innerHTML = `<p class="empty">Se necesitan al menos dos días con cotizaciones.</p>`;
     else { const W = 1000, H = 240, ml = 54, mr = 160, mt = 12, mb = 26, st = 20000, lo2 = Math.floor(Math.min(...all) * .95 / st) * st, hi2 = Math.max(lo2 + st, Math.ceil(Math.max(...all) * 1.05 / st) * st);

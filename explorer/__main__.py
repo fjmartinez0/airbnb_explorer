@@ -2,6 +2,7 @@
 
     python3 -m explorer capture [--visible] [--only LABEL ...] [--scheduled]
     python3 -m explorer analyze
+    python3 -m explorer audit [--zone ZONA]
     python3 -m explorer export-viewer
     python3 -m explorer notify-test
     python3 -m explorer publish
@@ -24,9 +25,11 @@ def main(argv: list[str] | None = None) -> int:
     cap.add_argument("--visible", action="store_true", help="muestra el navegador mientras captura")
     cap.add_argument("--only", nargs="+", metavar="LABEL", help="captura solo estas etiquetas")
     cap.add_argument("--scheduled", action="store_true",
-                     help="corrida programada: espera un tiempo aleatorio antes de empezar")
+                     help="corrida programada (espera start_delay_minutes si está configurado)")
 
     sub.add_parser("analyze", help="detecta reservas y genera data/analysis/")
+    aud = sub.add_parser("audit", help="señala anuncios bloqueados o inactivos (candidatos a salir)")
+    aud.add_argument("--zone", help="solo esta zona (como aparece en listings.json)")
     sub.add_parser("export-viewer", help="regenera viewer/data.js sin capturar")
     sub.add_parser("notify-test", help="envía una notificación de prueba al canal de ntfy")
     sub.add_parser("publish", help="publica el visor en GitHub Pages (rama gh-pages)")
@@ -58,6 +61,11 @@ def main(argv: list[str] | None = None) -> int:
         pd.set_option("display.width", 200, "display.max_columns", 30)
         print(summary.set_index("label").T.to_string())
         print(f"\n{len(events)} eventos. Detalle en {ANALYSIS_DIR}/")
+        return 0
+
+    if args.command == "audit":
+        from .audit import print_audit, run_audit
+        print_audit(run_audit(args.zone))
         return 0
 
     if args.command == "export-viewer":

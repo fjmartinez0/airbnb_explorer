@@ -9,7 +9,7 @@ Proyecto personal y educativo. Nació para contrastar las estimaciones de ocupac
 1. **Captura** (`capture`): una vez al día abre cada anuncio en un navegador controlado por [Playwright](https://playwright.dev/python/), copia la respuesta del calendario que el propio sitio carga y la guarda.
    Además abre cada anuncio **con fechas** (2 adultos, una estadía libre a 12–20 días, alternando fin de semana y entre semana) y guarda la cotización que muestra la página en `data/prices.csv`. El precio es el total que paga el huésped, con tarifas incluidas; el anfitrión recibe menos.
 2. **Comparación** (`analyze`): compara cada captura con la anterior. Una noche futura que pasa de *libre* a *no disponible* es una reserva probable. Una que pasa de *no disponible* a *libre* es una cancelación o un desbloqueo.
-3. **Visor** (`viewer/index.html`): dos vistas.
+3. **Visor** (`viewer/index.html`): cuatro pestañas. Las dos primeras:
    - **Resumen por zona:** métricas por periodo (7, 14, 30 días o todo), mapa de los próximos 30 días por anuncio, tendencia de noches no disponibles, anticipación de reserva, tabla de anuncios y salud de la captura (con aviso cuando la última corrida falla).
    - **Detalle por anuncio:** ventana móvil con las próximas 30 o 60 noches desde la última captura × las últimas 7, 14 o 30 capturas; las capturas fallidas se ven como columnas rayadas.
 
@@ -26,13 +26,14 @@ Proyecto personal y educativo. Nació para contrastar las estimaciones de ocupac
 ```
 airbnb_explorer/
 ├── explorer/               Código (paquete de Python)
-│   ├── __main__.py         Línea de comandos (capture, analyze, export-viewer)
+│   ├── __main__.py         Línea de comandos (capture, analyze, audit, export-viewer, publish)
 │   ├── config.py           Rutas y lectura de listings.json
 │   ├── scraper.py          Navegador y captura del calendario
 │   ├── parser.py           Respuesta de Airbnb → registros
 │   ├── capture.py          Captura diaria de todos los anuncios
 │   ├── storage.py          Archivos CSV y registro
 │   ├── analysis.py         Detección de reservas y métricas
+│   ├── audit.py            Revisión de anuncios inactivos o bloqueados
 │   ├── viewer_data.py      Genera viewer/data.js
 │   ├── notify.py           Notificaciones por ntfy
 │   └── publish.py          Publicación del visor en GitHub Pages
@@ -95,6 +96,7 @@ python3 -m explorer capture --visible   # primera prueba, mostrando el navegador
 python3 -m explorer capture             # captura normal
 python3 -m explorer capture --only lago-1
 python3 -m explorer analyze             # resultados en data/analysis/
+python3 -m explorer audit --zone "Zona G"   # ¿qué anuncios están inactivos o bloqueados?
 python3 -m explorer notify-test         # prueba la notificación
 open viewer/index.html                         # visor
 ```

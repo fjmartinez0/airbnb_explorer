@@ -26,7 +26,9 @@ def load_calendar(path: Path = CALENDAR_CSV) -> pd.DataFrame:
     df = df.dropna(subset=["available"])
     # Several runs on the same day: keep the last one.
     last_run = df.groupby(["label", "observed_date"])["observed_time"].transform("max")
-    return df[df["observed_time"] == last_run]
+    df = df[df["observed_time"] == last_run]
+    # A retry inside the same run writes the same night twice with the same stamp: keep the last.
+    return df.drop_duplicates(["label", "listing_id", "observed_date", "date"], keep="last")
 
 
 def _group_runs(dates: list, kind: str, label: str, listing_id: str, prev_obs, obs) -> list[dict]:
