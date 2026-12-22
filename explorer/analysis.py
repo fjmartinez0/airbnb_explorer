@@ -16,6 +16,33 @@ import pandas as pd
 from .config import ANALYSIS_DIR, CALENDAR_CSV, PRICES_CSV
 
 LONG_BLOCK_NIGHTS = 28
+# Advance notice: if on most days tonight (or tomorrow) flips from free to unavailable in that
+# same day's capture, the host requires booking ahead. Those nights are not bookings.
+NOTICE_SHARE = 0.6
+NOTICE_MIN_PAIRS = 5
+
+
+def notice_days(grid: pd.DataFrame, observations: list) -> int:
+    """Days of advance notice inferred from the calendar (0 = none detected)."""
+    days = 0
+    for k in range(3):
+        n = flips = 0
+        for prev_obs, obs in zip(observations, observations[1:]):
+            if (obs - prev_obs).days != 1:
+                continue
+            night = obs + pd.Timedelta(days=k)
+            if night not in grid.index:
+                continue
+            before, after = grid.at[night, prev_obs], grid.at[night, obs]
+            if pd.isna(before) or pd.isna(after):
+                continue
+            n += 1
+            flips += bool(before == True and after == False)
+        if n >= NOTICE_MIN_PAIRS and flips / n >= NOTICE_SHARE:
+            days = k + 1
+        else:
+            break
+    return days
 
 
 def load_calendar(path: Path = CALENDAR_CSV) -> pd.DataFrame:
@@ -54,10 +81,12 @@ def _group_runs(dates: list, kind: str, label: str, listing_id: str, prev_obs, o
 def analyze_listing(label: str, listing_id: str, g: pd.DataFrame) -> tuple[list[dict], dict]:
     grid = g.pivot(index="date", columns="observed_date", values="available").sort_index(axis=1)
     observations = list(grid.columns)
+    notice = notice_days(grid, observations)
+    lag = pd.Timedelta(days=notice)
     events: list[dict] = []
     for prev_obs, obs in zip(observations, observations[1:]):
         before, after = grid[prev_obs], grid[obs]
-        comparable = before.notna() & after.notna() & (grid.index >= obs)  # past nights always show unavailable
+        comparable = before.notna() & after.notna() & (grid.index >= obs + lag)  # past nights and the notice window always show unavailable
         booked = grid.index[comparable & (before == True) & (after == False)]
         released = grid.index[comparable & (before == False) & (after == True)]
         events += _group_runs(list(booked), "new_booking", label, listing_id, prev_obs, obs)
@@ -70,13 +99,15 @@ def analyze_listing(label: str, listing_id: str, g: pd.DataFrame) -> tuple[list[
     # judged by the last state seen before each night passed.
     first, last = observations[0], observations[-1]
     period = pd.date_range(first, last - pd.Timedelta(days=1))
-    occupied = 0
+    occupied = counted = 0
     for night in period:
         if night not in grid.index:
             continue
-        seen = [o for o in observations if o <= night and pd.notna(grid.at[night, o])]
-        if seen and grid.at[night, seen[-1]] == False:
-            occupied += 1
+        # Judge each night by the last capture before its notice window.
+        seen = [o for o in observations if o <= night - lag and pd.notna(grid.at[night, o])]
+        if seen:
+            counted += 1
+            occupied += bool(grid.at[night, seen[-1]] == False)
 
     # Nights 30-90 days out that never changed while blocked: likely host blocks.
     window = grid.loc[(grid.index >= first + pd.Timedelta(days=30)) & (grid.index < first + pd.Timedelta(days=90))]
@@ -96,8 +127,9 @@ def analyze_listing(label: str, listing_id: str, g: pd.DataFrame) -> tuple[list[
         "median_stay_nights": stat(bookings.get("nights", []), pd.Series.median),
         "nights_released": int(ev.loc[ev["type"] == "release", "nights"].sum()) if len(ev) else 0,
         "probable_host_blocks": int(ev["probable_host_block"].sum()) if len(ev) else 0,
-        "period_nights": len(period),
-        "period_occupancy_pct": round(100 * occupied / len(period), 1) if len(period) else None,
+        "period_nights": counted,
+        "period_occupancy_pct": round(100 * occupied / counted, 1) if counted else None,
+        "notice_days": notice,
         "nights_30_90d_always_blocked": always_blocked,
         "nights_30_90d_total": int(len(window)),
     }

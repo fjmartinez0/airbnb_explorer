@@ -82,6 +82,7 @@ def run_audit(zone: str | None = None) -> pd.DataFrame:
             "captures_ok": int((s["status"] == "ok").sum()),
             "reviews": last["review_count"] if last is not None else "",
             "bookings": int(info["bookings_detected"]) if info is not None else 0,
+            "notice": int(info["notice_days"]) if info is not None else 0,
             "occ_pct": info["period_occupancy_pct"] if info is not None else None,
             "unavail_30": float(last["unavailable_next_30d"]) if last is not None and last["unavailable_next_30d"] != "" else None,
             "blocked_30_90": (info["nights_30_90d_always_blocked"] / total_3090) if info is not None and total_3090 else None,
@@ -117,5 +118,10 @@ def print_audit(df: pd.DataFrame) -> None:
         print("\nMotivos:")
         for _, r in flagged.iterrows():
             print(f"  {r['label']} [{r['verdict']}]: {r['reason']}")
+    notice = df[df["notice"] > 0]
+    if len(notice):
+        print("\nAviso previo detectado (esas noches no cuentan como ocupación ni como reserva):")
+        for _, r in notice.iterrows():
+            print(f"  {r['label']}: {int(r['notice'])} día{'s' if r['notice'] > 1 else ''}")
     keep = int((df["verdict"] != "QUITAR").sum())
     print(f"\nQuedarían {keep} de {len(df)} anuncios. Un anuncio vacío pero abierto NO se quita: es parte de la ocupación real.")

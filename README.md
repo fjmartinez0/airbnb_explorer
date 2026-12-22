@@ -17,6 +17,8 @@ Proyecto personal y educativo. Nació para contrastar las estimaciones de ocupac
 
 - "No disponible" mezcla reservas y bloqueos del anfitrión. Por eso el método se fija en los **cambios** de un día a otro, no en el estado.
 - Dos reservas contiguas detectadas el mismo día se cuentan como una sola estancia.
+- **Aviso previo:** si un anfitrión exige reservar con anticipación, Airbnb marca como no disponible la noche de hoy (o de mañana) en cada captura. El visor y `analyze` lo detectan (cuando pasa en el 60% de los días o más) y no cuentan esas noches como ocupación ni como reserva; el anuncio aparece con `*`.
+- **Ingreso bruto mensual** (pestaña principal): precio mediano por noche × ocupación × 30, lo que paga el huésped con tarifas, antes de la comisión de Airbnb y de los gastos. Solo para anuncios con 7 o más noches observadas y con precio en el periodo.
 - Los bloques nuevos de 28 noches o más se marcan como posible bloqueo y no cuentan como reserva.
 - En las pestañas de precios y rentabilidad, un anuncio entra en el cálculo de ingreso solo con 7 o más noches observadas en el periodo, y se excluyen los precios atípicos (más de 3 veces o menos de un tercio de la mediana de su zona). Las cotizaciones "por mes" o "por semana" se guardan con estado `not_nightly` y no se usan como precio por noche.
 - Con pocos anuncios y dos semanas, los resultados sirven para entender el comportamiento, no para estimar la ocupación de una zona.
