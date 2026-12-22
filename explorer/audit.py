@@ -15,6 +15,7 @@ BLOCKED_SHARE = 0.9     # share of nights 30-90 days out that never opened
 FULL_30 = 28            # nights unavailable out of the next 30
 PRICE_FACTOR = 3        # median price more than 3x (or under 1/3) the zone median
 MIN_NO_DATES = 5        # days in a row with no free stay 12-20 days out
+INACTIVE_DAYS = 21      # no booking at all in at least this many observed days
 
 
 def _verdict(r: pd.Series) -> tuple[str, str]:
@@ -31,7 +32,9 @@ def _verdict(r: pd.Series) -> tuple[str, str]:
                            "la mediana de la zona: precio de bloqueo")
     elif r["odd_quotes"]:
         reasons_check.append(f"{int(r['odd_quotes'])} de {int(r['quotes_ok'])} precios atípicos")
-    if r["bookings"] == 0 and str(r["reviews"]) in ("", "0", "nan"):
+    if r["bookings"] == 0 and r["days"] >= INACTIVE_DAYS:
+        reasons_check.append(f"inactivo: 0 reservas en {int(r['days'])} días observados (no entra en ocupación de activos)")
+    elif r["bookings"] == 0 and str(r["reviews"]) in ("", "0", "nan"):
         reasons_check.append("sin reseñas ni reservas: ¿anuncio nuevo o abandonado?")
     if r["captures"] and r["captures_ok"] / r["captures"] < 0.5:
         reasons_check.append(f"solo {int(r['captures_ok'])} de {int(r['captures'])} capturas ok")
@@ -83,6 +86,7 @@ def run_audit(zone: str | None = None) -> pd.DataFrame:
             "reviews": last["review_count"] if last is not None else "",
             "bookings": int(info["bookings_detected"]) if info is not None else 0,
             "notice": int(info["notice_days"]) if info is not None else 0,
+            "days": (pd.Timestamp(info["last_observation"]) - pd.Timestamp(info["first_observation"])).days if info is not None else 0,
             "occ_pct": info["period_occupancy_pct"] if info is not None else None,
             "unavail_30": float(last["unavailable_next_30d"]) if last is not None and last["unavailable_next_30d"] != "" else None,
             "blocked_30_90": (info["nights_30_90d_always_blocked"] / total_3090) if info is not None and total_3090 else None,
