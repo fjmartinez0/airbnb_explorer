@@ -39,7 +39,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.5; }
 [hidden] { display: none !important; }
-.wrap { max-width: 1640px; margin: 0 auto; padding-inline: 16px; padding-block: 24px 48px; display: grid; gap: 18px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-inline: 16px; padding-block: 24px 48px; display: grid; gap: 18px; }
 header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
 h1 { font-size: 1.6rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
 .sub { color: var(--muted); margin: 4px 0 0; max-width: 62ch; font-size: 0.92rem; }
@@ -136,7 +136,8 @@ table.zm .zm-gnote { text-transform: none; letter-spacing: 0; font-weight: 400; 
 table.zm td .stk { min-width: 0; }
 table.zm.zm-prof td { font-size: 0.82rem; }
 table.zm tr.zm-wrap-row td { white-space: normal; }
-table.zm.zm-lz td .chip { margin: 0 0 4px 4px; }
+table.zm.zm-lz td .chip { margin: 0 0 4px 4px; white-space: normal; text-align: center; line-height: 1.3; }
+table.zm.zm-lz td { overflow-wrap: anywhere; }
 table.zm tr.zm-h td { text-align: left; font-family: var(--f-body); font-size: 0.78rem; color: var(--muted); font-weight: 600; padding-top: 12px; border-bottom: 0; }
 table.zm tr.zm-s th.zm-ind { padding-left: 24px; font-weight: 400; }
 table.zm tr.zm-s th, table.zm tr.zm-s td { padding-top: 4px; padding-bottom: 4px; }
