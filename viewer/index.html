@@ -134,7 +134,13 @@ table.zm tr.zm-grp { cursor: pointer; }
 table.zm tr.zm-grp .caret { display: inline-block; width: 1.1em; }
 table.zm .zm-gnote { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
 table.zm td .stk { min-width: 0; }
-table.zm.zm-prof td { white-space: normal; font-size: 0.8rem; }
+table.zm.zm-prof td { font-size: 0.82rem; }
+table.zm.zm-prof tr.zm-wrap-row td { white-space: normal; }
+table.zm tr.zm-h td { text-align: left; font-family: var(--f-body); font-size: 0.78rem; color: var(--muted); font-weight: 600; padding-top: 12px; border-bottom: 0; }
+table.zm tr.zm-s th.zm-ind { padding-left: 24px; font-weight: 400; }
+table.zm tr.zm-s th, table.zm tr.zm-s td { padding-top: 4px; padding-bottom: 4px; }
+table.zm tr.zm-muted th, table.zm tr.zm-muted td { color: var(--muted); }
+table.zm td.bold { font-weight: 700; color: var(--fg); }
 .zm-wrap h2 { margin: 6px 0 2px; }
 .stk { display: flex; height: 20px; border-radius: 5px; overflow: hidden; background: var(--free); }
 .stk span { display: flex; align-items: center; justify-content: center; height: 100%; font-family: var(--f-mono); font-size: 0.7rem; font-weight: 500; color: #2A2F3A; white-space: nowrap; overflow: hidden; }
@@ -637,17 +643,33 @@ const PAL = {
   days: [["Solo entre semana", "#D9D3F5"], ["Incluye fin de semana", "#CBEBDD"]],
   dur: [["1 noche", "#FDE8DC"], ["2–3", "#FAD5BE"], ["4–6", "#F5C0A2"], ["7+", "#EEAD8C"]],
   origin: [["Bogotá", "#DCEBFA"], ["Resto de Colombia", "#C3DDF6"], ["Exterior", "#A9CDF0"]],
-  stay: [["1 noche", "#FDE8DC"], ["Varias noches", "#FAD5BE"], ["~1 semana", "#F5C0A2"], ["+1 semana", "#EEAD8C"]],
+  lead: [["0–1 días", "#FBE3EC"], ["2–6", "#F6CBDC"], ["7–13", "#EFB3CB"], ["14+", "#E79DBA"]],
   lang: [["Español", "#E3DEF7"], ["Inglés", "#D2ECE2"], ["Otro", "#F6E7C8"]],
 };
-const BOOK_DAYS = 90, MIN_ZONE = 15, MIN_LISTING = 5;
+const BOOK_DAYS = 90, MIN_ZONE = 15, MIN_LISTING = 5, MIN_CROSS = 10;
+// Porcentaje con su base en el tooltip; "–" si la muestra no alcanza.
+const share = (k, n, min = MIN_ZONE) => n >= min ? 100 * k / n : null;
+const pctN = (k, n, what, min = MIN_ZONE) => n >= min ? `<span title="${k} de ${n} ${what}">${Math.round(100 * k / n)}%</span>`
+  : `<span class="muted" title="Muestra insuficiente: ${n} ${what} (mínimo ${min})">–</span>`;
+// Negrita solo si el mayor se separa claramente del segundo: 8 puntos en porcentajes, 25% en medias.
+function clearMax(vals, kind) {
+  const v = vals.filter(x => x != null && isFinite(x)).sort((a, b) => b - a);
+  if (v.length < 2) return null;
+  const gap = kind === "rel" ? (v[1] > 0 ? v[0] / v[1] - 1 >= 0.25 : v[0] > 0) : v[0] - v[1] >= 8;
+  return gap ? v[0] : null;
+}
 function bookingProfile(ls) {
   const from = REF - BOOK_DAYS * DAY, ev = ls.flatMap(l => l.events.filter(e => e.type === "new" && !e.block && e.obs > from));
   const we = ev.filter(e => { for (let j = 0; j < e.nights; j++) if (isWE(e.arr + j * DAY)) return true; return false; }).length;
+  const cnt = f => ev.filter(f).length, last = ev.filter(e => e.lead <= 1), early = ev.filter(e => e.lead >= 2);
   return { n: ev.length, days: [ev.length - we, we],
-           dur: [ev.filter(e => e.nights === 1).length, ev.filter(e => e.nights >= 2 && e.nights <= 3).length,
-                 ev.filter(e => e.nights >= 4 && e.nights <= 6).length, ev.filter(e => e.nights >= 7).length],
-           late: ev.filter(e => e.lead <= 1).length };
+           leadMean: mean(ev.map(e => e.lead)), leadMed: med(ev.map(e => e.lead)),
+           lead: [cnt(e => e.lead <= 1), cnt(e => e.lead >= 2 && e.lead <= 6), cnt(e => e.lead >= 7 && e.lead <= 13), cnt(e => e.lead >= 14)],
+           durMean: mean(ev.map(e => e.nights)),
+           dur: [cnt(e => e.nights === 1), cnt(e => e.nights >= 2 && e.nights <= 3), cnt(e => e.nights >= 4 && e.nights <= 6), cnt(e => e.nights >= 7)],
+           last: { n: last.length, one: last.filter(e => e.nights === 1).length },
+           early: { n: early.length, one: early.filter(e => e.nights === 1).length },
+           nights: ev.reduce((a, e) => a + e.nights, 0), oneNights: cnt(e => e.nights === 1) };
 }
 function guestProfile(ls) {
   const g = { n: 0, origin: {}, country: {}, stay: {}, trip: {}, lang: {} };
@@ -658,7 +680,6 @@ function guestProfile(ls) {
 }
 const gParts = {
   origin: g => ["bogota", "colombia", "exterior"].map(k => g.origin[k] || 0),
-  stay: g => ["una", "varias", "semana", "mas_semana"].map(k => g.stay[k] || 0),
   lang: g => ["es", "en", "otro"].map(k => g.lang[k] || 0),
 };
 // Barra apilada con el porcentaje dentro de cada tramo (si no cabe, queda en el tooltip).
@@ -689,9 +710,10 @@ function renderProfile(l) {
     block("Días de la estancia", PAL.days, bl.days, bz.days, "reservas", "reservas detectadas") +
     block("Duración de la estancia", PAL.dur, bl.dur, bz.dur, "reservas", "reservas detectadas, noches") +
     block("Origen del huésped", PAL.origin, gParts.origin(gl), gParts.origin(gz), "reseñas con origen", "reseñas") +
-    block("Duración declarada", PAL.stay, gParts.stay(gl), gParts.stay(gz), "reseñas con duración", "reseñas") +
+    block("Anticipación", PAL.lead, bl.lead, bz.lead, "reservas", "días entre la reserva y la llegada") +
     block("Idioma de la reseña", PAL.lang, gParts.lang(gl), gParts.lang(gz), "reseñas", "") +
     `<div class="prof-b prof-txt"><div><span class="muted">Principales países (anuncio):</span> ${gl.known >= MIN_LISTING ? Object.entries(gl.country).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => `${esc(c)} ${Math.round(100 * v / gl.known)}%`).join(", ") || "–" : "–"}</div>
+     <div><span class="muted">De las reservas de último minuto (0–1 días), de 1 noche:</span> anuncio ${bl.last.n >= MIN_LISTING ? Math.round(100 * bl.last.one / bl.last.n) + "%" : "–"} · zona ${bz.last.n >= MIN_CROSS ? Math.round(100 * bz.last.one / bz.last.n) + "%" : "–"}</div>
      <div><span class="muted">Tipo de viaje, % de reseñas (con niños · grupo · mascota):</span> anuncio ${tripText(gl, MIN_LISTING)} · zona ${tripText(gz, MIN_ZONE)}</div>
      <div class="muted">Cada reseña trae un solo dato destacado: la duración o el tipo de viaje. Por eso el tipo de viaje es un mínimo.</div></div>`;
 }
@@ -723,32 +745,54 @@ function renderZones() {
     ["Precio mediano por noche", "con tarifas", null, c => cop(c.s.price.med)],
     ["Fin de semana vs. entre semana", "", null, c => sign(c.s.price.premium)],
     ["g", "Perfil de reserva", `reservas detectadas, últ. ${BOOK_DAYS} d`],
-    ["Reservas analizadas", "", null, c => String(c.bp.n)],
-    ["Días de la estancia", legend(PAL.days), null, c => stackBar(c.bp.days, PAL.days, MIN_ZONE, "reservas")],
-    ["Duración (noches)", legend(PAL.dur), null, c => stackBar(c.bp.dur, PAL.dur, MIN_ZONE, "reservas")],
-    ["Reservada con 0–1 días", "", null, c => c.bp.n >= MIN_ZONE ? pct(100 * c.bp.late / c.bp.n) : "–"],
+    ["Reservas analizadas", "", null, c => String(c.bp.n), false, false, { muted: 1 }],
+    ["Solo entre semana", "el resto incluye vie. o sáb.", c => share(c.bp.days[0], c.bp.n), c => pctN(c.bp.days[0], c.bp.n, "reservas"), false, false, { b: "pp" }],
+    ["h", "Anticipación · días entre la reserva y la llegada"],
+    ["Media", "", c => c.bp.n >= MIN_ZONE ? c.bp.leadMean : null, c => c.bp.n >= MIN_ZONE ? dec1(c.bp.leadMean) + " d" : "–", false, false, { s: 1, b: "rel" }],
+    ["Mediana", "", c => c.bp.n >= MIN_ZONE ? c.bp.leadMed : null, c => c.bp.n >= MIN_ZONE ? (Number.isInteger(c.bp.leadMed) ? c.bp.leadMed : dec1(c.bp.leadMed)) + " d" : "–", false, false, { s: 1, b: "rel" }],
+    ...[["0–1 días (último minuto)", 0], ["2–6 días", 1], ["7–13 días", 2], ["14 días o más", 3]].map(([lab, i]) =>
+      [lab, "", c => share(c.bp.lead[i], c.bp.n), c => pctN(c.bp.lead[i], c.bp.n, "reservas"), false, false, { s: 1, b: "pp" }]),
+    ["h", "Duración · noches por reserva"],
+    ["Media", "", c => c.bp.n >= MIN_ZONE ? c.bp.durMean : null, c => c.bp.n >= MIN_ZONE ? dec1(c.bp.durMean) + " n" : "–", false, false, { s: 1, b: "rel" }],
+    ...[["1 noche", 0], ["2–3 noches", 1], ["4–6 noches", 2], ["7 noches o más", 3]].map(([lab, i]) =>
+      [lab, "", c => share(c.bp.dur[i], c.bp.n), c => pctN(c.bp.dur[i], c.bp.n, "reservas"), false, false, { s: 1, b: "pp" }]),
+    ["h", "¿El último minuto es de 1 noche?"],
+    ["De las reservadas con 0–1 días: % de 1 noche", "", c => share(c.bp.last.one, c.bp.last.n, MIN_CROSS), c => pctN(c.bp.last.one, c.bp.last.n, "reservas de último minuto", MIN_CROSS), false, false, { s: 1, b: "pp" }],
+    ["De las reservadas con 2+ días: % de 1 noche", "", c => share(c.bp.early.one, c.bp.early.n, MIN_CROSS), c => pctN(c.bp.early.one, c.bp.early.n, "reservas con 2 o más días", MIN_CROSS), false, false, { s: 1, b: "pp" }],
+    ["h", "Si exigieras un mínimo de 2 noches"],
+    ["Reservas de 1 noche, % de las reservas", "", c => share(c.bp.dur[0], c.bp.n), c => pctN(c.bp.dur[0], c.bp.n, "reservas"), false, false, { s: 1, b: "pp" }],
+    ["Noches de esas reservas, % de las noches reservadas", "", c => c.bp.n >= MIN_ZONE ? share(c.bp.oneNights, c.bp.nights) : null, c => c.bp.n >= MIN_ZONE ? pctN(c.bp.oneNights, c.bp.nights, "noches reservadas", 1) : "–", false, false, { s: 1, b: "pp" }],
     ["g", "Perfil del huésped", "reseñas, últ. 6 meses"],
-    ["Reseñas analizadas", "", null, c => c.gp.n ? String(c.gp.n) : "–"],
-    ["Origen", legend(PAL.origin), null, c => stackBar(gParts.origin(c.gp), PAL.origin, MIN_ZONE, "reseñas con origen")],
-    ["Principales países", "del exterior, % de reseñas con origen", null, c => topCountries(c.gp, 2)],
-    ["Tipo de viaje", "con niños · grupo · mascota, % de reseñas", null, c => tripText(c.gp, MIN_ZONE)],
-    ["Duración declarada", legend(PAL.stay), null, c => stackBar(gParts.stay(c.gp), PAL.stay, MIN_ZONE, "reseñas con duración")],
-    ["Idioma de la reseña", legend(PAL.lang), null, c => stackBar(gParts.lang(c.gp), PAL.lang, MIN_ZONE, "reseñas")],
+    ["Reseñas analizadas", "", null, c => c.gp.n ? String(c.gp.n) : "–", false, false, { muted: 1 }],
+    ["h", "Origen · % de reseñas con origen"],
+    ...[["Bogotá", "bogota"], ["Resto de Colombia", "colombia"], ["Exterior", "exterior"]].map(([lab, k]) =>
+      [lab, "", c => share(c.gp.origin[k] || 0, c.gp.known), c => pctN(c.gp.origin[k] || 0, c.gp.known, "reseñas con origen"), false, false, { s: 1, b: "pp" }]),
+    ["Principales países", "del exterior, % de reseñas con origen", null, c => topCountries(c.gp, 2), false, false, { wrap: 1 }],
+    ["h", "Tipo de viaje · % de reseñas (es un mínimo)"],
+    ...[["Con niños", "ninos"], ["En grupo", "grupo"], ["Con mascota", "mascota"]].map(([lab, k]) =>
+      [lab, "", c => share(c.gp.trip[k] || 0, c.gp.n), c => pctN(c.gp.trip[k] || 0, c.gp.n, "reseñas"), false, false, { s: 1, b: "pp" }]),
+    ["h", "Idioma de la reseña"],
+    ...[["Español", "es"], ["Inglés", "en"], ["Otro", "otro"]].map(([lab, k]) =>
+      [lab, "", c => share(c.gp.lang[k] || 0, c.gp.n), c => pctN(c.gp.lang[k] || 0, c.gp.n, "reseñas"), false, false, { s: 1, b: "pp" }]),
   ];
   const head = `<colgroup><col class="zm-c0">${cols.map(() => "<col>").join("")}</colgroup><thead><tr><th class="zm-ind"></th>${cols.map(c => `<th><span class="zchip"><i style="background:${c.z.color}"></i>${esc(c.z.name)}</span>
     <span class="zm-n">${c.z.listings.length} anuncio${c.z.listings.length === 1 ? "" : "s"}${c.nt ? ` · ${c.nt}*` : ""}</span></th>`).join("")}</tr></thead><tbody>`;
   let closed = []; try { closed = JSON.parse(store.get("ae_zm_closed") || "[]"); } catch (e) {}
   const split = R.findIndex(r => r[0] === "g" && r[1] === "Perfil de reserva");
   const body = rows => { let h = "", grp = "";
-    rows.forEach(([lab, sub, num, txt, big, hi]) => {
+    rows.forEach(([lab, sub, num, txt, big, hi, o = {}]) => {
+      if (lab === "h") { h += `<tr class="zm-h" data-in="${esc(grp)}"${closed.includes(grp) ? " hidden" : ""}><td colspan="${cols.length + 1}">${sub}</td></tr>`; return; }
       if (lab === "g") { grp = sub; const shut = closed.includes(grp);
         h += `<tr class="zm-grp" data-g="${esc(grp)}" tabindex="0" role="button" aria-expanded="${!shut}"><td colspan="${cols.length + 1}"><span class="caret">${shut ? "▸" : "▾"}</span>${sub}${num ? `<span class="zm-gnote">· ${num}</span>` : ""}</td></tr>`; return; }
       const hideRow = closed.includes(grp);
       // El mayor valor de la fila, comparado como se ve en pantalla (los empates salen todos en verde).
       const vals = num ? cols.map(c => num(c)).filter(v => v != null && isFinite(v)) : [];
       const bestTxt = hi && vals.length > 1 ? txt(cols.find(c => num(c) === Math.max(...vals))) : null;
-      h += `<tr data-in="${esc(grp)}"${hideRow ? " hidden" : ""}${big ? ` class="zm-big"` : ""}><th class="zm-ind">${lab}${sub ? `<span>${sub}</span>` : ""}</th>` +
-        cols.map(c => `<td class="${bestTxt != null && bestTxt !== "–" && txt(c) === bestTxt ? "best" : ""}">${txt(c)}</td>`).join("") + "</tr>";
+      const boldVal = o.b && num ? clearMax(cols.map(num), o.b) : null;
+      const cls = [big ? "zm-big" : "", o.s ? "zm-s" : "", o.muted ? "zm-muted" : "", o.wrap ? "zm-wrap-row" : ""].filter(Boolean).join(" ");
+      h += `<tr data-in="${esc(grp)}"${hideRow ? " hidden" : ""}${cls ? ` class="${cls}"` : ""}><th class="zm-ind">${lab}${sub ? `<span>${sub}</span>` : ""}</th>` +
+        cols.map(c => { const v = num ? num(c) : null, best = bestTxt != null && bestTxt !== "–" && txt(c) === bestTxt;
+          return `<td class="${best ? "best" : ""}${boldVal != null && v === boldVal ? " bold" : ""}">${txt(c)}</td>`; }).join("") + "</tr>";
     });
     return h; };
   $("zones").innerHTML = head + body(R.slice(0, split)) + "</tbody>";
@@ -759,7 +803,7 @@ function renderZones() {
     tr.onclick = toggle; tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }; }));
   $("zprofNote").innerHTML = `Calculado con los anuncios activos. Perfil de reserva: reservas detectadas en los últimos ${BOOK_DAYS} días (todas las reservas, no solo las que dejan reseña). ` +
     `Perfil del huésped: reseñas de los últimos 6 meses; describe a los huéspedes que dejan reseña. Cada reseña trae un solo dato destacado (la duración o el tipo de viaje), así que el tipo de viaje es un mínimo. ` +
-    `Con menos de ${MIN_ZONE} reservas o reseñas en la zona se muestra "–". Pasa el cursor sobre una barra para ver cada tramo.`;
+    `Con menos de ${MIN_ZONE} reservas o reseñas en la zona (${MIN_CROSS} en el cruce de último minuto) se muestra "–". En negrita, el mayor valor de la fila solo si se separa claramente del segundo (8 puntos en porcentajes, 25% en medias). Pasa el cursor sobre una cifra para ver cuántas reservas o reseñas hay detrás.`;
   const nt = cols.reduce((a, c) => a + c.nt, 0);
   $("zmNote").innerHTML = `En verde, el mayor valor de la fila. Salvo "Ocupación, todos", todo se calcula con los anuncios activos: un anuncio es inactivo si no tiene ninguna reserva detectada en todo su historial, con al menos ${INACTIVE_DAYS} días observados (los de historia más corta cuentan como activos). Ingreso bruto y utilidad: del último mes real, sin importar el periodo elegido. Ingreso bruto = precio mediano de los últimos 30 días × noches ocupadas en las últimas 30 noches, lo que pagaron los huéspedes con tarifas; si faltan noches por observar se escala a 30. ` +
     `Utilidad operativa: bruto − comisión de Airbnb (${pctf(feePct())}) − ${MGMT === "op" ? `operador (${fmtA("opfee", A.opfee)}%)` : "limpieza por salida"} − servicios (${cop(A.util)}); antes de administración, predial y mantenimiento, que dependen de cada unidad. Se cambian en Rentabilidad.` +
