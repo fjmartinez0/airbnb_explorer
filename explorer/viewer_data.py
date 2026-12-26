@@ -8,7 +8,8 @@ from __future__ import annotations
 import json
 from datetime import date, datetime, timedelta
 
-from .config import CALENDAR_CSV, PRICES_CSV, SNAPSHOTS_CSV, VIEWER_DATA_JS, load_investment, load_listings
+from .config import CALENDAR_CSV, PRICES_CSV, REVIEWS_CSV, SNAPSHOTS_CSV, VIEWER_DATA_JS, load_investment, load_listings
+from .reviews import guest_profiles
 from .storage import read_rows
 
 
@@ -68,7 +69,8 @@ def price_quotes(rows: list[dict]) -> dict[str, list[dict]]:
 
 
 def build_viewer_data(rows: list[dict], details: dict[str, dict] | None = None,
-                      runs: list[dict] | None = None, quotes: dict[str, list[dict]] | None = None) -> dict:
+                      runs: list[dict] | None = None, quotes: dict[str, list[dict]] | None = None,
+                      guests: dict[str, dict] | None = None) -> dict:
     # Keep only the last run of each day for each listing.
     latest: dict[tuple, dict] = {}
     for row in rows:
@@ -98,6 +100,7 @@ def build_viewer_data(rows: list[dict], details: dict[str, dict] | None = None,
             "label": label, "listing_id": listing_id,
             "zone": info.get("zone", ""), "host": info.get("host", ""),
             "quotes": (quotes or {}).get(label, []),
+            "guests": (guests or {}).get(label),
             "observations": []})
         entry["observations"].append({
             "observed_date": observed_date, "observed_time": obs["time"],
@@ -111,7 +114,7 @@ def build_viewer_data(rows: list[dict], details: dict[str, dict] | None = None,
 def export_viewer_data() -> None:
     snapshots = read_rows(SNAPSHOTS_CSV)
     data = build_viewer_data(read_rows(CALENDAR_CSV), listing_details(snapshots), capture_runs(snapshots),
-                             price_quotes(read_rows(PRICES_CSV)))
+                             price_quotes(read_rows(PRICES_CSV)), guest_profiles(read_rows(REVIEWS_CSV)))
     data["investment"] = load_investment()
     VIEWER_DATA_JS.parent.mkdir(parents=True, exist_ok=True)
     VIEWER_DATA_JS.write_text(

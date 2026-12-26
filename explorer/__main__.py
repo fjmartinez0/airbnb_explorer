@@ -4,6 +4,7 @@
     python3 -m explorer analyze
     python3 -m explorer audit [--zone ZONA]
     python3 -m explorer export-viewer
+    python3 -m explorer reviews [--only LABEL ...]
     python3 -m explorer notify-test
     python3 -m explorer publish
 """
@@ -31,6 +32,10 @@ def main(argv: list[str] | None = None) -> int:
     aud = sub.add_parser("audit", help="señala anuncios bloqueados o inactivos (candidatos a salir)")
     aud.add_argument("--zone", help="solo esta zona (como aparece en listings.json)")
     sub.add_parser("export-viewer", help="regenera viewer/data.js sin capturar")
+    rv = sub.add_parser("reviews", help="lee las reseñas (solo datos agregados: origen, idioma, duración, tipo de viaje)")
+    rv.add_argument("--only", nargs="+", metavar="LABEL", help="solo estas etiquetas")
+    rv.add_argument("--visible", action="store_true")
+    rv.add_argument("--max", type=int, default=None, help="reseñas por anuncio (por defecto reviews_max de settings.json, 100)")
     sub.add_parser("notify-test", help="envía una notificación de prueba al canal de ntfy")
     sub.add_parser("publish", help="publica el visor en GitHub Pages (rama gh-pages)")
 
@@ -66,6 +71,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "audit":
         from .audit import print_audit, run_audit
         print_audit(run_audit(args.zone))
+        return 0
+
+    if args.command == "reviews":
+        from .reviews import run_reviews
+        listings = load_listings()
+        if args.only:
+            listings = [l for l in listings if l.label in set(args.only)]
+            if not listings:
+                raise SystemExit("Ninguna etiqueta de --only está en listings.json.")
+        out = run_reviews(listings, visible=args.visible, max_reviews=args.max or int(settings.get("reviews_max", 100)))
+        unordered = [o["label"] for o in out if o["found"] and not o.get("recent")]
+        print(f"\n{sum(o['new'] for o in out)} reseñas nuevas en {len(out)} anuncios.")
+        if unordered:
+            print("Atención: en " + ", ".join(unordered) + " no se pudo elegir \"Más recientes\" y las reseñas "
+                  "quedaron por relevancia; el perfil puede estar sesgado hacia reseñas en español.")
         return 0
 
     if args.command == "export-viewer":

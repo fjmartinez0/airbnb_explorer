@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 
 from . import notify
 from .config import CALENDAR_CSV, PRICES_CSV, RAW_DIR, SNAPSHOTS_CSV, Listing
+from .reviews import capture_listing_reviews, known_keys
 from .parser import find_display_price, parse_calendar, parse_host_name, parse_quote, parse_review_count
 from .scraper import browser_context, fetch_calendar
 from .storage import CALENDAR_FIELDS, PRICE_FIELDS, SNAPSHOT_FIELDS, append_rows, log
@@ -173,6 +174,11 @@ def run_capture(listings: list[Listing], settings: dict, visible: bool = False,
 
     order = list(listings)
     random.shuffle(order)  # a different order every day
+    weekday = settings.get("reviews_weekday")
+    read_reviews = weekday is not None and datetime.now().weekday() == int(weekday)
+    review_keys = known_keys() if read_reviews else set()
+    if read_reviews:
+        log("Hoy también se leen las reseñas (reviews_weekday)")
     results: list[dict] = []
 
     with browser_context(visible=visible) as context:
@@ -189,6 +195,12 @@ def run_capture(listings: list[Listing], settings: dict, visible: bool = False,
                 outcome = _capture_one(context, listing, stamp, observed_date, prev, settings)
             if outcome["price_row"]:
                 append_rows(PRICES_CSV, PRICE_FIELDS, [outcome["price_row"]])
+            if read_reviews:
+                time.sleep(random.uniform(20, 60))
+                try:
+                    capture_listing_reviews(context, listing, review_keys, int(settings.get("reviews_max", 100)))
+                except Exception as exc:  # reviews must never break the calendar capture
+                    log(f"{listing.label}: no se pudieron leer las reseñas ({type(exc).__name__})")
             results.append(outcome)
 
     export_viewer_data()

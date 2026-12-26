@@ -18,6 +18,7 @@ Proyecto personal y educativo. Nació para contrastar las estimaciones de ocupac
 - "No disponible" mezcla reservas y bloqueos del anfitrión. Por eso el método se fija en los **cambios** de un día a otro, no en el estado.
 - Dos reservas contiguas detectadas el mismo día se cuentan como una sola estancia.
 - **Aviso previo:** si un anfitrión exige reservar con anticipación, Airbnb marca como no disponible la noche de hoy (o de mañana) en cada captura. El visor y `analyze` lo detectan (cuando pasa en el 60% de los días o más) y no cuentan esas noches como ocupación ni como reserva; el anuncio aparece con `*`.
+- **Perfil del huésped (reseñas):** `python3 -m explorer reviews` lee las reseñas públicas y guarda solo datos derivados en `data/reviews.csv`: fecha, idioma, origen (Bogotá, resto de Colombia o exterior), país si es del exterior, y el dato destacado de Airbnb (duración o tipo de viaje). Nunca nombres, fotos, ciudades ni usuarios. Las reseñas se leen ordenadas por "Más recientes" (no por relevancia, que favorece las del idioma de quien mira) y se baja en la lista hasta cubrir 6 meses. Cada reseña trae un solo dato destacado, así que el tipo de viaje es un mínimo. Solo aparecen los huéspedes que dejan reseña.
 - **Anuncios inactivos:** los que no tienen ninguna reserva detectada en todo su historial, con al menos 21 días observados. Siguen en las capturas, pero la ocupación de activos, el ingreso, la demanda, el precio y la rentabilidad se calculan sin ellos; la matriz también muestra la ocupación de todos. Un anuncio con una sola reserva cuenta como activo.
 - **Ingreso bruto de los últimos 30 días** (pestaña principal): precio mediano de los últimos 30 días × noches ocupadas en las últimas 30 noches, lo que pagaron los huéspedes con tarifas. No depende del selector de periodo. Si al anuncio le faltan noches por observar (captura fallida, aviso previo o anuncio nuevo), se lleva a 30 noches y se marca con "≈". Las pestañas de Precios y Rentabilidad proyectan el ingreso mensual con la ocupación del periodo elegido.
 - Los bloques nuevos de 28 noches o más se marcan como posible bloqueo y no cuentan como reserva.
@@ -89,6 +90,8 @@ cp settings.example.json settings.json
 | `publish_github_pages` | Publica el visor en la rama `gh-pages` después de cada captura. |
 | `public_url` | Dirección del visor publicado; la notificación la abre al tocarla. |
 | `public_include_identifiers` | Incluye nombres de anfitriones e IDs en la copia pública (por defecto no). |
+| `reviews_max` | Máximo de reseñas por anuncio en cada lectura, las más recientes (por defecto 100). |
+| `reviews_weekday` | Día de la semana para leer también las reseñas (0 = lunes … 6 = domingo; vacío = nunca). Solo se guardan datos agregados. |
 
 Los canales del servidor público de ntfy son abiertos: cualquiera que conozca el nombre puede leerlos. Por eso la notificación solo incluye etiquetas, estados y conteos.
 

@@ -129,6 +129,23 @@ table.zm .zm-ind span { display: block; font-size: 0.74rem; color: var(--muted);
 table.zm td { font-family: var(--f-mono); font-size: 0.86rem; }
 table.zm tr.zm-big td { font-size: 1.25rem; font-weight: 500; }
 table.zm td.best { color: var(--good); font-weight: 600; }
+table.zm tr.zm-grp { cursor: pointer; }
+table.zm tr.zm-grp .caret { display: inline-block; width: 1.1em; }
+table.zm .zm-gnote { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+table.zm td .stk { min-width: 130px; }
+.stk { display: flex; height: 20px; border-radius: 5px; overflow: hidden; background: var(--free); }
+.stk span { display: flex; align-items: center; justify-content: center; height: 100%; font-family: var(--f-mono); font-size: 0.7rem; font-weight: 500; color: #2A2F3A; white-space: nowrap; overflow: hidden; }
+.stk span + span { border-left: 1px solid rgba(255,255,255,.7); }
+i.lg { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 6px; vertical-align: -1px; }
+.lgi { white-space: nowrap; margin-right: 8px; }
+i.lg { margin-left: 0 !important; }
+.muted { color: var(--muted); }
+.prof { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 28px; }
+.prof-b { display: grid; gap: 5px; }
+.prof-t { font-weight: 600; font-size: 0.88rem; }
+.prof-r { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 8px; align-items: center; font-size: 0.82rem; }
+.prof-lg { font-size: 0.74rem; }
+.prof-txt { font-size: 0.84rem; gap: 6px; align-content: start; }
 .itag { font-family: var(--f-body); font-size: 0.66rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
 table.zm tr.zm-grp td { text-align: left; font-family: var(--f-body); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; padding-top: 14px; border-bottom: 0; }
 table.hm thead th.colh { font-family: var(--f-body); font-size: 0.66rem; padding: 2px 4px; text-align: right; color: var(--muted); }
@@ -342,6 +359,11 @@ details summary { cursor: pointer; }
         </section>
       </div>
     </div>
+    <section class="panel">
+      <h2>Perfil</h2>
+      <p class="note" id="profNote"></p>
+      <div class="prof" id="prof"></div>
+    </section>
   </section>
 
   <!-- ================= PRECIOS E INGRESOS ================= -->
@@ -495,7 +517,7 @@ function prepare(data) {
     const quotes = (l.quotes || []).map(q => ({ t: toD(q.observed_date), ci: toD(q.check_in), n: +q.nights || 2,
       ppn: +q.per_night, we: q.weekend === true || q.weekend === "True" })).filter(q => q.ppn > 0).sort((a, b) => a.t - b.t);
     return { label: l.label, id: l.listing_id || "", host, name: host ? `${l.label} · ${host}` : l.label,
-             zone: (l.zone || "").trim() || NO_ZONE, obs, quotes, byT: new Map(obs.map(o => [o.t, o])) };
+             zone: (l.zone || "").trim() || NO_ZONE, obs, quotes, guests: l.guests || null, byT: new Map(obs.map(o => [o.t, o])) };
   }).filter(Boolean);
   const runs = (data.runs || []).map(r => ({ t: toD(r.date), time: r.time || "", ok: +r.ok, total: +r.total }));
   CAPS = [...new Set([...runs.map(r => r.t), ...LIST.flatMap(l => l.obs.map(o => o.t))])].sort((a, b) => a - b);
@@ -601,12 +623,76 @@ function zoneStats(z) {
            stay: med(res.map(e => e.nights)),
            price: priceStats(act.flatMap(l => quotesIn(l, from))) };
 }
+/* ---------- Perfil de reserva y del huésped ---------- */
+// Paleta pastel; el texto dentro de las barras es oscuro en modo claro y oscuro.
+const PAL = {
+  days: [["Solo entre semana", "#D9D3F5"], ["Incluye fin de semana", "#CBEBDD"]],
+  dur: [["1 noche", "#FDE8DC"], ["2–3", "#FAD5BE"], ["4–6", "#F5C0A2"], ["7+", "#EEAD8C"]],
+  origin: [["Bogotá", "#DCEBFA"], ["Resto de Colombia", "#C3DDF6"], ["Exterior", "#A9CDF0"]],
+  stay: [["1 noche", "#FDE8DC"], ["Varias noches", "#FAD5BE"], ["~1 semana", "#F5C0A2"], ["+1 semana", "#EEAD8C"]],
+  lang: [["Español", "#E3DEF7"], ["Inglés", "#D2ECE2"], ["Otro", "#F6E7C8"]],
+};
+const BOOK_DAYS = 90, MIN_ZONE = 15, MIN_LISTING = 5;
+function bookingProfile(ls) {
+  const from = REF - BOOK_DAYS * DAY, ev = ls.flatMap(l => l.events.filter(e => e.type === "new" && !e.block && e.obs > from));
+  const we = ev.filter(e => { for (let j = 0; j < e.nights; j++) if (isWE(e.arr + j * DAY)) return true; return false; }).length;
+  return { n: ev.length, days: [ev.length - we, we],
+           dur: [ev.filter(e => e.nights === 1).length, ev.filter(e => e.nights >= 2 && e.nights <= 3).length,
+                 ev.filter(e => e.nights >= 4 && e.nights <= 6).length, ev.filter(e => e.nights >= 7).length],
+           late: ev.filter(e => e.lead <= 1).length };
+}
+function guestProfile(ls) {
+  const g = { n: 0, origin: {}, country: {}, stay: {}, trip: {}, lang: {} };
+  ls.forEach(l => { const p = l.guests; if (!p) return; g.n += p.n;
+    ["origin", "country", "stay", "trip", "lang"].forEach(k => Object.entries(p[k] || {}).forEach(([a, b]) => g[k][a] = (g[k][a] || 0) + b)); });
+  g.known = ["bogota", "colombia", "exterior"].reduce((a, k) => a + (g.origin[k] || 0), 0);
+  return g;
+}
+const gParts = {
+  origin: g => ["bogota", "colombia", "exterior"].map(k => g.origin[k] || 0),
+  stay: g => ["una", "varias", "semana", "mas_semana"].map(k => g.stay[k] || 0),
+  lang: g => ["es", "en", "otro"].map(k => g.lang[k] || 0),
+};
+// Barra apilada con el porcentaje dentro de cada tramo (si no cabe, queda en el tooltip).
+function stackBar(counts, pal, min, what) {
+  const n = counts.reduce((a, b) => a + b, 0);
+  if (n < min) return `<span class="muted" title="Muestra insuficiente: ${n} ${what} (mínimo ${min})">–</span>`;
+  return `<div class="stk">` + counts.map((v, i) => { const p = 100 * v / n; if (!v) return "";
+    return `<span style="width:${p}%;background:${pal[i][1]}" title="${pal[i][0]}: ${Math.round(p)}% (${v} de ${n})">${p >= 13 ? Math.round(p) + "%" : ""}</span>`; }).join("") + `</div>`;
+}
+const legend = pal => pal.map(([lab, col]) => `<span class="lgi"><i class="lg" style="background:${col}"></i>${lab}</span>`).join(" ");
+function topCountries(g, k) {
+  if (g.known < MIN_ZONE) return "–";
+  return Object.entries(g.country).sort((a, b) => b[1] - a[1]).slice(0, k).map(([c, v]) => `${esc(c)} ${Math.round(100 * v / g.known)}%`).join(" · ") || "–";
+}
+function tripText(g, min) {
+  if (g.n < min) return "–";
+  return ["ninos", "grupo", "mascota"].map(k => Math.round(100 * (g.trip[k] || 0) / g.n) + "%").join(" · ");
+}
+function renderProfile(l) {
+  const z = l.zoneObj, act = activeOf(z.listings), bl = bookingProfile([l]), bz = bookingProfile(act), gl = guestProfile([l]), gz = guestProfile(act);
+  $("profNote").textContent = `${bl.n} reservas detectadas en los últimos ${BOOK_DAYS} días · ${gl.n} reseñas de los últimos 6 meses. ` +
+    `Comparado con los anuncios activos de ${z.name} (${bz.n} reservas, ${gz.n} reseñas). Con menos de ${MIN_LISTING} en el anuncio o ${MIN_ZONE} en la zona no se muestra.`;
+  const block = (title, pal, a, b, what, note) => `<div class="prof-b"><div class="prof-t">${title}${note ? ` <span class="muted">· ${note}</span>` : ""}</div>
+    <div class="prof-r"><span>Anuncio</span>${stackBar(a, pal, MIN_LISTING, what)}</div>
+    <div class="prof-r"><span class="muted">Zona</span>${stackBar(b, pal, MIN_ZONE, what)}</div>
+    <div class="legend prof-lg">${legend(pal)}</div></div>`;
+  $("prof").innerHTML =
+    block("Días de la estancia", PAL.days, bl.days, bz.days, "reservas", "reservas detectadas") +
+    block("Duración de la estancia", PAL.dur, bl.dur, bz.dur, "reservas", "reservas detectadas, noches") +
+    block("Origen del huésped", PAL.origin, gParts.origin(gl), gParts.origin(gz), "reseñas con origen", "reseñas") +
+    block("Duración declarada", PAL.stay, gParts.stay(gl), gParts.stay(gz), "reseñas con duración", "reseñas") +
+    block("Idioma de la reseña", PAL.lang, gParts.lang(gl), gParts.lang(gz), "reseñas", "") +
+    `<div class="prof-b prof-txt"><div><span class="muted">Principales países (anuncio):</span> ${gl.known >= MIN_LISTING ? Object.entries(gl.country).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => `${esc(c)} ${Math.round(100 * v / gl.known)}%`).join(", ") || "–" : "–"}</div>
+     <div><span class="muted">Tipo de viaje, % de reseñas (con niños · grupo · mascota):</span> anuncio ${tripText(gl, MIN_LISTING)} · zona ${tripText(gz, MIN_ZONE)}</div>
+     <div class="muted">Cada reseña trae un solo dato destacado: la duración o el tipo de viaje. Por eso el tipo de viaje es un mínimo.</div></div>`;
+}
 function renderZones() {
   const pr = monthRows(), from = periodFrom();
   const cols = ZONES.map(z => { const s = zoneStats(z); z.stats = s;
     const rows = pr.filter(r => r.l.zone === z.name && r.guest != null), g = rows.map(r => r.guest);
     return { z, s, g, op: rows.map(r => pnl(r.guest, r.occ, MGMT).operating),
-             nt: z.listings.filter(l => l.notice).length }; });
+             nt: z.listings.filter(l => l.notice).length, bp: bookingProfile(activeOf(z.listings)), gp: guestProfile(activeOf(z.listings)) }; });
   const dec1 = v => v.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const range = a => a.length ? `${dec1(qt(a, .25) / 1e6)} – ${dec1(qt(a, .75) / 1e6)} M` : "–";
   const sign = v => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)) + "%";
@@ -628,18 +714,38 @@ function renderZones() {
     ["g", "Precio"],
     ["Precio mediano por noche", "con tarifas", null, c => cop(c.s.price.med)],
     ["Fin de semana vs. entre semana", "", null, c => sign(c.s.price.premium)],
+    ["g", "Perfil de reserva", `reservas detectadas, últ. ${BOOK_DAYS} d`],
+    ["Reservas analizadas", "", null, c => String(c.bp.n)],
+    ["Días de la estancia", legend(PAL.days), null, c => stackBar(c.bp.days, PAL.days, MIN_ZONE, "reservas")],
+    ["Duración (noches)", legend(PAL.dur), null, c => stackBar(c.bp.dur, PAL.dur, MIN_ZONE, "reservas")],
+    ["Reservada con 0–1 días", "", null, c => c.bp.n >= MIN_ZONE ? pct(100 * c.bp.late / c.bp.n) : "–"],
+    ["g", "Perfil del huésped", "reseñas, últ. 6 meses"],
+    ["Reseñas analizadas", "", null, c => c.gp.n ? String(c.gp.n) : "–"],
+    ["Origen", legend(PAL.origin), null, c => stackBar(gParts.origin(c.gp), PAL.origin, MIN_ZONE, "reseñas con origen")],
+    ["Principales países", "del exterior, % de reseñas con origen", null, c => topCountries(c.gp, 2)],
+    ["Tipo de viaje", "con niños · grupo · mascota, % de reseñas", null, c => tripText(c.gp, MIN_ZONE)],
+    ["Duración declarada", legend(PAL.stay), null, c => stackBar(gParts.stay(c.gp), PAL.stay, MIN_ZONE, "reseñas con duración")],
+    ["Idioma de la reseña", legend(PAL.lang), null, c => stackBar(gParts.lang(c.gp), PAL.lang, MIN_ZONE, "reseñas")],
   ];
   let h = `<thead><tr><th class="zm-ind"></th>${cols.map(c => `<th><span class="zchip"><i style="background:${c.z.color}"></i>${esc(c.z.name)}</span>
     <span class="zm-n">${c.z.listings.length} anuncio${c.z.listings.length === 1 ? "" : "s"}${c.nt ? ` · ${c.nt}*` : ""}</span></th>`).join("")}</tr></thead><tbody>`;
+  let closed = []; try { closed = JSON.parse(store.get("ae_zm_closed") || "[]"); } catch (e) {}
+  let grp = "";
   R.forEach(([lab, sub, num, txt, big, hi]) => {
-    if (lab === "g") { h += `<tr class="zm-grp"><td colspan="${cols.length + 1}">${sub}</td></tr>`; return; }
+    if (lab === "g") { grp = sub; const shut = closed.includes(grp);
+      h += `<tr class="zm-grp" data-g="${esc(grp)}" tabindex="0" role="button" aria-expanded="${!shut}"><td colspan="${cols.length + 1}"><span class="caret">${shut ? "▸" : "▾"}</span>${sub}${num ? `<span class="zm-gnote">· ${num}</span>` : ""}</td></tr>`; return; }
+    const hideRow = closed.includes(grp);
     // El mayor valor de la fila, comparado como se ve en pantalla (los empates salen todos en verde).
     const vals = num ? cols.map(c => num(c)).filter(v => v != null && isFinite(v)) : [];
     const bestTxt = hi && vals.length > 1 ? txt(cols.find(c => num(c) === Math.max(...vals))) : null;
-    h += `<tr${big ? ` class="zm-big"` : ""}><th class="zm-ind">${lab}${sub ? `<span>${sub}</span>` : ""}</th>` +
+    h += `<tr data-in="${esc(grp)}"${hideRow ? " hidden" : ""}${big ? ` class="zm-big"` : ""}><th class="zm-ind">${lab}${sub ? `<span>${sub}</span>` : ""}</th>` +
       cols.map(c => `<td class="${bestTxt != null && bestTxt !== "–" && txt(c) === bestTxt ? "best" : ""}">${txt(c)}</td>`).join("") + "</tr>";
   });
   $("zones").innerHTML = h + "</tbody>";
+  $("zones").querySelectorAll("tr.zm-grp").forEach(tr => { const toggle = () => {
+      const g = tr.dataset.g, set = new Set(closed); set.has(g) ? set.delete(g) : set.add(g); closed = [...set];
+      store.set("ae_zm_closed", JSON.stringify(closed)); renderZones(); };
+    tr.onclick = toggle; tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }; });
   const nt = cols.reduce((a, c) => a + c.nt, 0);
   $("zmNote").innerHTML = `En verde, el mayor valor de la fila. Salvo "Ocupación, todos", todo se calcula con los anuncios activos: un anuncio es inactivo si no tiene ninguna reserva detectada en todo su historial, con al menos ${INACTIVE_DAYS} días observados (los de historia más corta cuentan como activos). Ingreso bruto y utilidad: del último mes real, sin importar el periodo elegido. Ingreso bruto = precio mediano de los últimos 30 días × noches ocupadas en las últimas 30 noches, lo que pagaron los huéspedes con tarifas; si faltan noches por observar se escala a 30. ` +
     `Utilidad operativa: bruto − comisión de Airbnb (${pctf(feePct())}) − ${MGMT === "op" ? `operador (${fmtA("opfee", A.opfee)}%)` : "limpieza por salida"} − servicios (${cop(A.util)}); antes de administración, predial y mantenimiento, que dependen de cada unidad. Se cambian en Rentabilidad.` +
@@ -794,7 +900,7 @@ function renderDetail(label) {
     ["Precio mediano por noche", cop(priceStats(quotesIn(l, from)).med), `${quotesIn(l, from).length} cotizaciones · tarifas incluidas`],
   ];
   $("kpis").innerHTML = items.map(([a, v, hh]) => `<div class="kpi"><span class="lab">${a}</span><span class="val">${v}</span><span class="hint">${hh}</span></div>`).join("");
-  renderHist(res, win.length); renderEvents(evs); renderQuotes(quotesIn(l, from));
+  renderHist(res, win.length); renderEvents(evs); renderQuotes(quotesIn(l, from)); renderProfile(l);
 }
 function renderHist(res, n) {
   const counts = LEAD_BINS.map(([, a, b]) => res.filter(e => e.lead >= a && e.lead <= b).length);

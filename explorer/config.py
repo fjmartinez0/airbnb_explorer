@@ -13,6 +13,7 @@ ANALYSIS_DIR = DATA_DIR / "analysis"
 CALENDAR_CSV = DATA_DIR / "calendar.csv"
 SNAPSHOTS_CSV = DATA_DIR / "snapshots.csv"
 PRICES_CSV = DATA_DIR / "prices.csv"
+REVIEWS_CSV = DATA_DIR / "reviews.csv"
 LOG_FILE = DATA_DIR / "capture.log"
 
 BROWSER_PROFILE_DIR = DATA_DIR / "browser_profile"
@@ -35,6 +36,8 @@ DEFAULT_SETTINGS = {
     "quote_lead_days": [12, 20],             # check-in between 12 and 20 days ahead (nearest to 14 first)
     "quote_guests": 2,
     "quote_max_nights": 7,                   # skip the quote if the minimum stay is longer than this
+    "reviews_max": 100,                      # reviews per listing and run (the most recent ones)
+    "reviews_weekday": None,                 # 0 = lunes ... 6 = domingo: day of the week to also read reviews (None = off)
 }
 
 
