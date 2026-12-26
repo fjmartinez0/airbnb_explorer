@@ -135,13 +135,17 @@ table.zm tr.zm-grp .caret { display: inline-block; width: 1.1em; }
 table.zm .zm-gnote { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
 table.zm td .stk { min-width: 0; }
 table.zm.zm-prof td { font-size: 0.82rem; }
-table.zm.zm-prof tr.zm-wrap-row td { white-space: normal; }
+table.zm tr.zm-wrap-row td { white-space: normal; }
+table.zm.zm-lz td .chip { margin: 0 0 4px 4px; }
 table.zm tr.zm-h td { text-align: left; font-family: var(--f-body); font-size: 0.78rem; color: var(--muted); font-weight: 600; padding-top: 12px; border-bottom: 0; }
 table.zm tr.zm-s th.zm-ind { padding-left: 24px; font-weight: 400; }
 table.zm tr.zm-s th, table.zm tr.zm-s td { padding-top: 4px; padding-bottom: 4px; }
 table.zm tr.zm-muted th, table.zm tr.zm-muted td { color: var(--muted); }
 table.zm td.bold { font-weight: 700; color: var(--fg); }
 .zm-wrap h2 { margin: 6px 0 2px; }
+.zm-foot { border-top: 1px solid var(--line); margin-top: 4px; padding: 10px 4px 2px; font-size: 0.8rem; color: var(--muted); }
+.zm-foot ul { margin: 0; padding-left: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 5px 40px; }
+.zm-foot b { color: var(--fg); font-weight: 600; }
 .stk { display: flex; height: 20px; border-radius: 5px; overflow: hidden; background: var(--free); }
 .stk span { display: flex; align-items: center; justify-content: center; height: 100%; font-family: var(--f-mono); font-size: 0.7rem; font-weight: 500; color: #2A2F3A; white-space: nowrap; overflow: hidden; }
 .stk span + span { border-left: 1px solid rgba(255,255,255,.7); }
@@ -155,6 +159,27 @@ i.lg { margin-left: 0 !important; }
 .prof-r { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 8px; align-items: center; font-size: 0.82rem; }
 .prof-lg { font-size: 0.74rem; }
 .prof-txt { font-size: 0.84rem; gap: 6px; align-content: start; }
+.lz-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.lz-head .note { margin: 0; }
+.lz-bar { margin-top: 6px; }
+.chip { display: inline-block; font-family: var(--f-body); font-size: 0.74rem; padding: 2px 8px; border-radius: 10px; margin: 0 4px 4px 0; background: var(--free); color: var(--fg); white-space: nowrap; cursor: help; }
+.li { display: block; font-family: var(--f-body); line-height: 1.6; }
+.li.pos { color: var(--good); } .li.neg { color: var(--bad); }
+.box { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface); min-width: 0; }
+.box h4 { margin: 0 0 6px; font-size: 0.9rem; font-weight: 700; }
+.box ul { margin: 0; padding-left: 18px; } .box li { margin-bottom: 3px; font-size: 0.86rem; }
+.lz-read { margin-top: 10px; }
+.lz-grid, .la-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 12px 0; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; font-size: 0.86rem; }
+.kv > span:nth-child(odd) { color: var(--muted); }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 0.84rem; font-variant-numeric: tabular-nums; }
+table.cmp td, table.cmp th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; font-family: var(--f-mono); }
+table.cmp th { font-family: var(--f-body); color: var(--muted); font-weight: 600; } table.cmp td:first-child, table.cmp th:first-child { text-align: left; font-family: var(--f-body); }
+.ai-txt { margin: 8px 0 0; font-size: 0.86rem; }
+.quote { font-family: Georgia, "Times New Roman", serif; font-size: 0.95rem; line-height: 1.5; margin: 6px 0; }
+.pos-q { border-left: 3px solid var(--good); padding-left: 10px; } .neg-q { border-left: 3px solid var(--bad); padding-left: 10px; }
+.verdict { background: var(--bg); }
+.la-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .la-two .lab { font-size: 0.78rem; margin-bottom: 2px; }
 .itag { font-family: var(--f-body); font-size: 0.66rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
 table.zm tr.zm-grp td { text-align: left; font-family: var(--f-body); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; padding-top: 14px; border-bottom: 0; }
 table.hm thead th.colh { font-family: var(--f-body); font-size: 0.66rem; padding: 2px 4px; text-align: right; color: var(--muted); }
@@ -277,11 +302,19 @@ details summary { cursor: pointer; }
       <div class="seg" id="period"><button type="button" data-v="7">7 días</button><button type="button" data-v="14">14 días</button><button type="button" data-v="30">30 días</button><button type="button" data-v="all">Todo</button></div>
       <span class="badge" id="badge">Datos de ejemplo</span>
     </div>
-    <section class="panel zm-wrap"><div class="scroll"><table class="zm" id="zones"></table></div><p class="note" id="zmNote"></p></section>
+    <section class="panel zm-wrap"><div class="scroll"><table class="zm" id="zones"></table></div><div class="zm-foot" id="zmNote"></div></section>
     <section class="panel zm-wrap">
       <h2>Perfil de reserva y del huésped</h2>
       <div class="scroll"><table class="zm zm-prof" id="zprof"></table></div>
-      <p class="note" id="zprofNote"></p>
+      <div class="zm-foot" id="zprofNote"></div>
+    </section>
+    <section class="panel zm-wrap" id="lzPanel">
+      <div class="lz-head"><h2>Lectura de la zona</h2><span class="note" id="lzMeta"></span></div>
+      <div class="scroll"><table class="zm zm-lz" id="lzTable"></table></div>
+      <div class="bar lz-bar"><span class="lbl">Detalle de la zona</span><div class="seg" id="lzZone"></div></div>
+      <div id="lzBody"></div>
+      <div id="lzVerdict"></div>
+      <div class="zm-foot" id="lzNote"></div>
     </section>
     <p class="note" style="margin:0;color:var(--muted);font-size:0.85rem;max-width:80ch">Precio por noche: total que paga el huésped por una estadía de 2 noches a unos 14 días, dividido por las noches, con tarifas incluidas. El anfitrión recibe menos: Airbnb le descuenta su comisión.</p>
 
@@ -377,6 +410,10 @@ details summary { cursor: pointer; }
       <h2>Perfil</h2>
       <p class="note" id="profNote"></p>
       <div class="prof" id="prof"></div>
+    </section>
+    <section class="panel">
+      <div class="lz-head"><h2>Lectura del anuncio</h2><span class="note" id="laMeta"></span></div>
+      <div id="la"></div>
     </section>
   </section>
 
@@ -531,7 +568,7 @@ function prepare(data) {
     const quotes = (l.quotes || []).map(q => ({ t: toD(q.observed_date), ci: toD(q.check_in), n: +q.nights || 2,
       ppn: +q.per_night, we: q.weekend === true || q.weekend === "True" })).filter(q => q.ppn > 0).sort((a, b) => a.t - b.t);
     return { label: l.label, id: l.listing_id || "", host, name: host ? `${l.label} · ${host}` : l.label,
-             zone: (l.zone || "").trim() || NO_ZONE, obs, quotes, guests: l.guests || null, byT: new Map(obs.map(o => [o.t, o])) };
+             zone: (l.zone || "").trim() || NO_ZONE, obs, quotes, guests: l.guests || null, themes: l.themes || null, rating: l.rating || null, ai: l.ai || null, byT: new Map(obs.map(o => [o.t, o])) };
   }).filter(Boolean);
   const runs = (data.runs || []).map(r => ({ t: toD(r.date), time: r.time || "", ok: +r.ok, total: +r.total }));
   CAPS = [...new Set([...runs.map(r => r.t), ...LIST.flatMap(l => l.obs.map(o => o.t))])].sort((a, b) => a - b);
@@ -717,6 +754,139 @@ function renderProfile(l) {
      <div><span class="muted">Tipo de viaje, % de reseñas (con niños · grupo · mascota):</span> anuncio ${tripText(gl, MIN_LISTING)} · zona ${tripText(gz, MIN_ZONE)}</div>
      <div class="muted">Cada reseña trae un solo dato destacado: la duración o el tipo de viaje. Por eso el tipo de viaje es un mínimo.</div></div>`;
 }
+/* ---------- Lectura de la zona y del anuncio ---------- */
+let AI = {};
+const dec1g = v => v == null || !isFinite(v) ? "–" : v.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const TH = k => (AI.themes || {})[k] || k;
+// Etiquetas de segmento por reglas: [etiqueta, regla en palabras, condición]
+function segTags(bp, gp, min) {
+  const out = [], sh = (k, n) => n >= min ? 100 * k / n : null, add = (lab, rule, ok) => { if (ok) out.push([lab, rule]); };
+  const wd = sh(bp.days[0], bp.n), last = sh(bp.lead[0], bp.n), one = sh(bp.dur[0], bp.n), long = sh(bp.dur[3], bp.n), wk = sh(bp.days[1], bp.n);
+  add("Negocios entre semana", "55% o más de las reservas solo entre semana", wd >= 55);
+  add("Último minuto", "40% o más reservado con 0–1 días", last >= 40);
+  add("Escapada de 1 noche", "35% o más de reservas de 1 noche", one >= 35);
+  add("Planea con tiempo", "anticipación mediana de 5 días o más", bp.n >= min && bp.leadMed >= 5);
+  add("Estancias largas", "duración media de 4 noches o más, o 15% o más de 7+ noches", bp.n >= min && (bp.durMean >= 4 || long >= 15));
+  add("Fin de semana", "55% o más incluye viernes o sábado", wk >= 55);
+  const ext = sh(gp.origin.exterior || 0, gp.known), col = sh(gp.origin.colombia || 0, gp.known);
+  add("Internacional", "60% o más de huéspedes del exterior", ext >= 60);
+  add("Nacional", "40% o más del resto de Colombia", col >= 40);
+  add("Familias o grupos", "20% o más de reseñas con niños o en grupo", gp.n >= min && 100 * ((gp.trip.ninos || 0) + (gp.trip.grupo || 0)) / gp.n >= 20);
+  add("Con mascota", "10% o más de reseñas con mascota", gp.n >= min && 100 * (gp.trip.mascota || 0) / gp.n >= 10);
+  return out;
+}
+const chips = tags => tags.length ? tags.map(([l, r]) => `<span class="chip" title="${esc(r)}">${esc(l)}</span>`).join("") : `<span class="muted">Sin un perfil marcado</span>`;
+function themesAgg(ls) {
+  const a = { n: 0, pos: {}, neg: {}, n4: 0, pos4: {}, neg4: {}, n8: 0, pos8: {}, neg8: {}, rt: {}, rsum: 0, rn: 0 };
+  ls.forEach(l => { const t = l.themes; if (l.rating) { a.rsum += l.rating[0]; a.rn += l.rating[1]; } if (!t) return;
+    ["n", "n4", "n8"].forEach(k => a[k] += t[k] || 0);
+    ["pos", "neg", "pos4", "neg4", "pos8", "neg8"].forEach(k => Object.entries(t[k] || {}).forEach(([th, c]) => a[k][th] = (a[k][th] || 0) + c));
+    Object.entries(t.rt || {}).forEach(([k, [s, n]]) => { const x = a.rt[k] || (a.rt[k] = [0, 0]); x[0] += s; x[1] += n; }); });
+  return a;
+}
+const topThemes = (a, tone, k = 3) => Object.entries(a[tone]).sort((x, y) => y[1] - x[1]).slice(0, k).map(([th, c]) => [th, 100 * c / a.n]);
+const themeLines = (a, tone, min) => a.n < min ? `<span class="muted" title="${a.n} reseñas analizadas (mínimo ${min})">–</span>`
+  : (topThemes(a, tone).map(([th, s]) => `<span class="li ${tone}">${esc(TH(th))} ${Math.round(s)}%</span>`).join("") || `<span class="muted">Nada que se repita</span>`);
+function playbook(z, cols) {
+  const c = cols.find(x => x.z === z), mr = monthRows().filter(r => r.l.zone === z.name && r.ppn != null);
+  const strong = mr.filter(r => r.occ >= 0.7), base = strong.length >= 2 ? strong : mr, ps = base.map(r => r.ppn);
+  const price = ps.length >= 2 ? `${kShort(qt(ps, .25))}–${kShort(qt(ps, .75))} por noche <span class="muted">(${strong.length >= 2 ? "activos con 70% o más de ocupación" : "todos los activos"})</span>` : "–";
+  const bp = c.bp, s = bp.n >= MIN_ZONE ? 100 * bp.oneNights / bp.nights : null;
+  const minN = s == null ? "–" : s < 10 ? `2 noches: se pierde el ${Math.round(s)}% de las noches y se ahorran limpiezas`
+    : s < 20 ? `2 noches con cuidado: se perdería el ${Math.round(s)}% de las noches` : `1 noche: un mínimo de 2 perdería el ${Math.round(s)}% de las noches`;
+  const a = themesAgg(activeOf(z.listings)), pos = a.n >= MIN_ZONE ? topThemes(a, "pos").map(([th]) => TH(th)).join(", ") : "–";
+  const neg = a.n >= MIN_ZONE ? topThemes(a, "neg", 1)[0] : null, tags = segTags(c.bp, c.gp, MIN_ZONE).map(x => x[0]);
+  return `<div class="box"><h4>Si operaras una unidad aquí</h4><div class="kv">
+    <span>Público</span><span>${tags.length ? esc(tags.join(", ")) : "–"}</span><span>Precio</span><span>${price}</span>
+    <span>Mínimo de noches</span><span>${minN}</span><span>Imprescindible</span><span>${esc(pos)}</span>
+    <span>Riesgo principal</span><span>${neg ? `${esc(TH(neg[0]))} (${Math.round(neg[1])}% de las reseñas)` : "–"}</span></div></div>`;
+}
+function bestWorst(z) {
+  const mr = monthRows().filter(r => r.l.zone === z.name && r.guest != null).sort((a, b) => b.guest - a.guest);
+  const k = mr.length >= 6 ? 3 : mr.length >= 4 ? 2 : 0, txt = ((AI.zones || {})[z.name] || {}).best_vs_worst;
+  if (!k) return `<div class="box"><h4>Qué hacen distinto los mejores</h4><p class="muted">Se necesitan al menos 4 anuncios activos con ingreso estimado.</p></div>`;
+  const g = rs => ({ gross: mean(rs.map(r => r.guest)), ppn: mean(rs.map(r => r.ppn)), occ: mean(rs.map(r => r.occ)),
+    rev: mean(rs.map(r => (r.l.guests || {}).n || 0)), rate: (x => x.length ? mean(x) : null)(rs.filter(r => r.l.rating && r.l.rating[1]).map(r => r.l.rating[0] / r.l.rating[1])) });
+  const b = g(mr.slice(0, k)), w = g(mr.slice(-k));
+  const row = (lab, f) => `<tr><td>${lab}</td><td>${f(b)}</td><td>${f(w)}</td></tr>`;
+  return `<div class="box"><h4>Qué hacen distinto los mejores</h4><table class="cmp"><tr><th></th><th>Mejores ${k}</th><th>Peores ${k}</th></tr>
+    ${row("Ingreso bruto/mes", x => mill(x.gross))}${row("Precio por noche", x => kShort(x.ppn))}${row("Ocupación, últ. 30 d", x => Math.round(x.occ * 100) + "%")}
+    ${row("Reseñas, 6 meses", x => dec1g(x.rev))}${b.rate != null || w.rate != null ? row("Calificación media", x => x.rate == null ? "–" : dec1g(x.rate)) : ""}</table>
+    ${txt ? `<p class="ai-txt">${esc(txt)}</p>` : ""}</div>`;
+}
+function changes(z) {
+  const a = themesAgg(activeOf(z.listings)), items = [];
+  if (a.n4 >= 10 && a.n8 >= 10) ["neg", "pos"].forEach(tone => {
+    new Set([...Object.keys(a[tone + "4"]), ...Object.keys(a[tone + "8"])]).forEach(th => {
+      const s4 = 100 * (a[tone + "4"][th] || 0) / a.n4, s8 = 100 * (a[tone + "8"][th] || 0) / a.n8;
+      if (Math.abs(s4 - s8) >= 8) items.push([Math.abs(s4 - s8), `<span class="${(tone === "neg") === (s4 > s8) ? "neg" : "pos"}">${s4 > s8 ? "▲" : "▼"} ${tone === "neg" ? "Quejas" : "Elogios"} por ${esc(TH(th).toLowerCase())}:</span> de ${Math.round(s8)}% a ${Math.round(s4)}% de las reseñas`]); }); });
+  const q4 = [], q8 = []; z.listings.filter(l => !l.inactive).forEach(l => l.quotes.forEach(q => { if (q.out) return; if (q.t > REF - 28 * DAY) q4.push(q.ppn); else if (q.t > REF - 56 * DAY) q8.push(q.ppn); }));
+  if (q4.length >= 10 && q8.length >= 10) { const d = 100 * (med(q4) / med(q8) - 1); if (Math.abs(d) >= 5) items.push([Math.abs(d), `${d > 0 ? "▲" : "▼"} Precio mediano: ${d > 0 ? "+" : "−"}${Math.abs(Math.round(d))}% frente a las 4 semanas anteriores`]); }
+  const body = items.length ? `<ul>${items.sort((x, y) => y[0] - x[0]).slice(0, 4).map(x => `<li>${x[1]}</li>`).join("")}</ul>`
+    : `<p class="muted">${a.n8 < 10 ? "Todavía no hay 8 semanas de reseñas analizadas para comparar." : "Sin cambios fuera del margen de error."}</p>`;
+  return `<div class="box"><h4>Qué cambió en las últimas 4 semanas</h4>${body}</div>`;
+}
+function ratingDrivers(z) {
+  const a = themesAgg(activeOf(z.listings));
+  if (!a.rn) return `<div class="box"><h4>Qué mueve la calificación</h4><p class="muted">Airbnb no envía la calificación de cada reseña, o todavía no hay reseñas con calificación.</p></div>`;
+  const avg = a.rsum / a.rn, rows = Object.entries(a.rt).filter(([, [, n]]) => n >= 5).map(([k, [s, n]]) => { const [tone, th] = k.split(":"); return { tone, th, m: s / n, d: s / n - avg, n }; });
+  const neg = rows.filter(r => r.tone === "neg").sort((x, y) => x.d - y.d).slice(0, 2), pos = rows.filter(r => r.tone === "pos").sort((x, y) => y.d - x.d).slice(0, 1);
+  const li = [...neg, ...pos].map(r => `<li>Cuando mencionan <b>${esc(TH(r.th).toLowerCase())}</b> en ${r.tone === "neg" ? "negativo" : "positivo"}, la calificación media es ${dec1g(r.m)} (${r.n} reseñas)</li>`).join("");
+  return `<div class="box"><h4>Qué mueve la calificación</h4><p class="muted" style="margin:0 0 4px">Media de la zona: ${dec1g(avg)} en ${a.rn} reseñas</p>${li ? `<ul>${li}</ul>` : `<p class="muted">Todavía no hay temas con 5 reseñas calificadas o más.</p>`}</div>`;
+}
+let LZ_ZONE = store.get("ae_lz_zone");
+function renderLectura() {
+  AI = window.AIRBNB_DATA && window.AIRBNB_DATA.ai || {};
+  const cols = ZONES.map(z => ({ z, bp: bookingProfile(activeOf(z.listings)), gp: guestProfile(activeOf(z.listings)), a: themesAgg(activeOf(z.listings)) }));
+  $("lzMeta").textContent = AI.updated ? `Análisis con Claude del ${fl(toD(AI.updated))} · se actualiza cada sábado` : "El análisis con Claude aparece después del primer sábado con la IA activada";
+  const head = `<colgroup><col class="zm-c0">${cols.map(() => "<col>").join("")}</colgroup><thead><tr><th class="zm-ind"></th>${cols.map(c => `<th><span class="zchip"><i style="background:${c.z.color}"></i>${esc(c.z.name)}</span></th>`).join("")}</tr></thead>`;
+  $("lzTable").innerHTML = head + `<tbody>
+    <tr class="zm-h"><td colspan="${cols.length + 1}">Segmento · reglas sobre los indicadores de arriba</td></tr>
+    <tr class="zm-wrap-row"><th class="zm-ind">Perfil<span>pasa el cursor por una etiqueta para ver su regla</span></th>${cols.map(c => `<td>${chips(segTags(c.bp, c.gp, MIN_ZONE))}</td>`).join("")}</tr>
+    <tr class="zm-h"><td colspan="${cols.length + 1}">Lo que dicen los huéspedes · % de reseñas analizadas que mencionan el tema</td></tr>
+    <tr class="zm-wrap-row"><th class="zm-ind">Lo positivo</th>${cols.map(c => `<td>${themeLines(c.a, "pos", MIN_ZONE)}</td>`).join("")}</tr>
+    <tr class="zm-wrap-row"><th class="zm-ind">Lo negativo</th>${cols.map(c => `<td>${themeLines(c.a, "neg", MIN_ZONE)}</td>`).join("")}</tr>
+    <tr class="zm-muted"><th class="zm-ind">Reseñas analizadas</th>${cols.map(c => `<td>${c.a.n || "–"}</td>`).join("")}</tr></tbody>`;
+  if (!ZONES.some(z => z.name === LZ_ZONE)) LZ_ZONE = ZONES[0] && ZONES[0].name;
+  $("lzZone").innerHTML = ZONES.map(z => `<button type="button" data-v="${esc(z.name)}" aria-pressed="${z.name === LZ_ZONE}">${esc(z.name)}</button>`).join("");
+  $("lzZone").onclick = e => { const b = e.target.closest("button"); if (!b) return; LZ_ZONE = b.dataset.v; store.set("ae_lz_zone", LZ_ZONE); renderLectura(); };
+  const z = ZONES.find(x => x.name === LZ_ZONE); if (!z) return;
+  const zi = (AI.zones || {})[z.name] || {};
+  $("lzBody").innerHTML = `
+    <div class="box lz-read"><h4><span class="zchip"><i style="background:${z.color}"></i>${esc(z.name)}</span> · lectura</h4>${zi.reading && zi.reading.length ? `<ul>${zi.reading.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : `<p class="muted">Sin lectura todavía: la escribe Claude el sábado.</p>`}</div>
+    <div class="lz-grid">${playbook(z, cols)}${bestWorst(z)}${changes(z)}${ratingDrivers(z)}</div>
+    <div class="box"><h4>Voz del huésped <span class="muted">· paráfrasis, sin nombres</span></h4>${zi.voice_pos || zi.voice_neg ? `${zi.voice_pos ? `<p class="quote pos-q">“${esc(zi.voice_pos)}”</p>` : ""}${zi.voice_neg ? `<p class="quote neg-q">“${esc(zi.voice_neg)}”</p>` : ""}` : `<p class="muted">Aparece después del primer análisis del sábado.</p>`}</div>`;
+  const v = AI.verdict || {};
+  $("lzVerdict").innerHTML = Object.keys(v).length ? `<div class="box verdict"><h4>Veredicto entre zonas</h4><div class="kv">
+    <span>Más ingreso</span><span>${esc(v.mas_ingreso || "–")}</span><span>Más estable</span><span>${esc(v.mas_estable || "–")}</span>
+    <span>Más riesgo de reseñas</span><span>${esc(v.mas_riesgo_resenas || "–")}</span><span>Mínimo de 2 noches</span><span>${esc(v.minimo_2_noches || "–")}</span></div></div>` : "";
+  $("lzNote").innerHTML = "<ul>" + [
+    "<b>Segmento:</b> reglas fijas sobre los indicadores, con anuncios activos; se actualiza cada día.",
+    "<b>Temas:</b> Claude clasifica cada reseña en una lista fija de temas, positivos o negativos; el % es sobre las reseñas analizadas de los últimos 6 meses.",
+    `<b>Si operaras aquí:</b> precio, mínimo de noches, imprescindible y riesgo salen de los datos; no los inventa la IA.`,
+    "<b>Cambios:</b> solo si superan 8 puntos (temas) o 5% (precio), con 10 reseñas o cotizaciones o más en cada periodo.",
+    "<b>Lectura, voz y veredicto:</b> los escribe Claude cada sábado con tu suscripción. La voz del huésped es una paráfrasis; el texto de las reseñas se borra después de analizarlo.",
+    `<b>"–":</b> menos de ${MIN_ZONE} reseñas analizadas en la zona.`,
+  ].map(s => `<li>${s}</li>`).join("") + "</ul>";
+}
+function renderListingReading(l) {
+  AI = window.AIRBNB_DATA && window.AIRBNB_DATA.ai || {};
+  const z = l.zoneObj, act = activeOf(z.listings), a = themesAgg([l]), za = themesAgg(act), ai = l.ai || {};
+  const mr = monthRows(), me = mr.find(r => r.l === l), zr = mr.filter(r => r.l.zone === z.name);
+  $("laMeta").textContent = ai.date ? `Claude · ${fl(toD(ai.date))}` : "";
+  const cmpRow = (lab, mine, zone, fmt) => `<span>${lab}</span><span>${mine == null ? "–" : fmt(mine)} <span class="muted">· zona ${zone == null ? "–" : fmt(zone)}</span></span>`;
+  const zp = zr.map(r => r.ppn).filter(v => v != null), zo = zr.map(r => r.occ).filter(v => v != null), zg = zr.map(r => r.guest).filter(v => v != null);
+  const lines = (tone) => a.n < MIN_LISTING ? `<span class="muted">Pocas reseñas analizadas (${a.n})</span>`
+    : (topThemes(a, tone).map(([th, s]) => `<span class="li ${tone}">${esc(TH(th))} ${Math.round(s)}%${za.n >= MIN_ZONE ? ` <span class="muted">· zona ${Math.round(100 * (za[tone][th] || 0) / za.n)}%</span>` : ""}</span>`).join("") || `<span class="muted">Nada que se repita</span>`);
+  $("la").innerHTML = `<div class="la-grid">
+    <div class="box"><h4>Perfil</h4>${l.inactive ? `<p class="muted">Inactivo: no entra en los cálculos de la zona.</p>` : chips(segTags(bookingProfile([l]), guestProfile([l]), MIN_LISTING))}
+      <div class="kv" style="margin-top:8px">${cmpRow("Precio por noche", me && me.ppn, zp.length ? med(zp) : null, kShort)}${cmpRow("Ocupación, últ. 30 d", me && me.occ, zo.length ? mean(zo) : null, v => Math.round(v * 100) + "%")}
+      ${cmpRow("Ingreso bruto/mes", me && me.guest, zg.length ? med(zg) : null, mill)}${cmpRow("Calificación", l.rating && l.rating[1] ? l.rating[0] / l.rating[1] : null, za.rn ? za.rsum / za.rn : null, dec1g)}</div></div>
+    <div class="box"><h4>Lo que dicen los huéspedes <span class="muted">· ${a.n} reseñas analizadas</span></h4>
+      <div class="la-two"><div><div class="muted lab">Lo positivo</div>${lines("pos")}</div><div><div class="muted lab">Lo negativo</div>${lines("neg")}</div></div></div>
+    <div class="box"><h4>Lectura</h4>${ai.summary && ai.summary.length ? `<ul>${ai.summary.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : `<p class="muted">Sin análisis todavía: Claude lo escribe el sábado si hay reseñas nuevas.</p>`}
+      ${ai.voice_pos ? `<p class="quote pos-q">“${esc(ai.voice_pos)}”</p>` : ""}${ai.voice_neg ? `<p class="quote neg-q">“${esc(ai.voice_neg)}”</p>` : ""}</div></div>`;
+}
 function renderZones() {
   const pr = monthRows(), from = periodFrom();
   const cols = ZONES.map(z => { const s = zoneStats(z); z.stats = s;
@@ -801,13 +971,22 @@ function renderZones() {
       const g = tr.dataset.g, set = new Set(closed); set.has(g) ? set.delete(g) : set.add(g); closed = [...set];
       store.set("ae_zm_closed", JSON.stringify(closed)); renderZones(); };
     tr.onclick = toggle; tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }; }));
-  $("zprofNote").innerHTML = `Calculado con los anuncios activos. Perfil de reserva: reservas detectadas en los últimos ${BOOK_DAYS} días (todas las reservas, no solo las que dejan reseña). ` +
-    `Perfil del huésped: reseñas de los últimos 6 meses; describe a los huéspedes que dejan reseña. Cada reseña trae un solo dato destacado (la duración o el tipo de viaje), así que el tipo de viaje es un mínimo. ` +
-    `Con menos de ${MIN_ZONE} reservas o reseñas en la zona (${MIN_CROSS} en el cruce de último minuto) se muestra "–". En negrita, el mayor valor de la fila solo si se separa claramente del segundo (8 puntos en porcentajes, 25% en medias). Pasa el cursor sobre una cifra para ver cuántas reservas o reseñas hay detrás.`;
+  $("zprofNote").innerHTML = "<ul>" + [
+    "<b>Base:</b> solo anuncios activos.",
+    `<b>Perfil de reserva:</b> todas las reservas detectadas en los últimos ${BOOK_DAYS} días.`,
+    "<b>Perfil del huésped:</b> reseñas de los últimos 6 meses. Solo cuenta a quien deja reseña (cerca de 1 de cada 3 huéspedes).",
+    "<b>Tipo de viaje:</b> es un mínimo; cada reseña trae la duración o el tipo de viaje, nunca ambos.",
+    `<b>"–":</b> menos de ${MIN_ZONE} reservas o reseñas en la zona (${MIN_CROSS} en el cruce de último minuto).`,
+    "<b>Negrita:</b> el mayor valor, solo si supera al segundo por 8 puntos (porcentajes) o 25% (medias). El cursor sobre una cifra muestra su base.",
+  ].map(s => `<li>${s}</li>`).join("") + "</ul>";
   const nt = cols.reduce((a, c) => a + c.nt, 0);
-  $("zmNote").innerHTML = `En verde, el mayor valor de la fila. Salvo "Ocupación, todos", todo se calcula con los anuncios activos: un anuncio es inactivo si no tiene ninguna reserva detectada en todo su historial, con al menos ${INACTIVE_DAYS} días observados (los de historia más corta cuentan como activos). Ingreso bruto y utilidad: del último mes real, sin importar el periodo elegido. Ingreso bruto = precio mediano de los últimos 30 días × noches ocupadas en las últimas 30 noches, lo que pagaron los huéspedes con tarifas; si faltan noches por observar se escala a 30. ` +
-    `Utilidad operativa: bruto − comisión de Airbnb (${pctf(feePct())}) − ${MGMT === "op" ? `operador (${fmtA("opfee", A.opfee)}%)` : "limpieza por salida"} − servicios (${cop(A.util)}); antes de administración, predial y mantenimiento, que dependen de cada unidad. Se cambian en Rentabilidad.` +
-    (nt ? ` * = anuncios con aviso previo corregido.` : "");
+  $("zmNote").innerHTML = "<ul>" + [
+    "<b>Verde:</b> el mayor valor de la fila.",
+    `<b>Activos:</b> todo, salvo "Ocupación, todos", usa solo anuncios activos. Inactivo = 0 reservas en todo su historial, con ${INACTIVE_DAYS} días observados o más.`,
+    "<b>Ingreso bruto:</b> precio mediano (últ. 30 días) × noches ocupadas (últ. 30 noches). Es lo que paga el huésped, con tarifas, y no cambia con el periodo elegido.",
+    `<b>Utilidad operativa:</b> bruto − Airbnb (${pctf(feePct())}) − ${MGMT === "op" ? `operador (${fmtA("opfee", A.opfee)}%)` : "limpieza por salida"} − servicios (${cop(A.util)}). No incluye administración, predial ni mantenimiento. Se cambia en Rentabilidad.`,
+    ...(nt ? ["<b>*</b> anuncios con aviso previo corregido."] : []),
+  ].map(s => `<li>${s}</li>`).join("") + "</ul>";
 }
 function renderHeat() {
   const nights = Array.from({length: 30}, (_, k) => REF + k*DAY);
@@ -919,7 +1098,7 @@ function renderHealth() {
     return `<div class="hd ${c}" title="${fl(t)}${h.time ? " · " + esc(h.time) : ""}: ${h.ok}/${h.total} ok">${c === "g" ? "" : h.ok}</div>`; }).join("");
   $("healthLbl").innerHTML = `<span>${fs(days[0])}</span><span>${fs(days[days.length-1])}</span>`;
 }
-function renderSummary() { renderZones(); renderHeat(); renderTrend(); renderLeadZones(); renderTable(); renderHealth(); }
+function renderSummary() { renderZones(); renderLectura(); renderHeat(); renderTrend(); renderLeadZones(); renderTable(); renderHealth(); }
 
 /* ---------- Detalle ---------- */
 let NIGHTS = +(store.get("ae_nights") || 30), NCAPS = +(store.get("ae_ncaps") || 14), ACTIVE = null;
@@ -958,7 +1137,7 @@ function renderDetail(label) {
     ["Precio mediano por noche", cop(priceStats(quotesIn(l, from)).med), `${quotesIn(l, from).length} cotizaciones · tarifas incluidas`],
   ];
   $("kpis").innerHTML = items.map(([a, v, hh]) => `<div class="kpi"><span class="lab">${a}</span><span class="val">${v}</span><span class="hint">${hh}</span></div>`).join("");
-  renderHist(res, win.length); renderEvents(evs); renderQuotes(quotesIn(l, from)); renderProfile(l);
+  renderHist(res, win.length); renderEvents(evs); renderQuotes(quotesIn(l, from)); renderProfile(l); renderListingReading(l);
 }
 function renderHist(res, n) {
   const counts = LEAD_BINS.map(([, a, b]) => res.filter(e => e.lead >= a && e.lead <= b).length);

@@ -36,6 +36,10 @@ DEFAULT_SETTINGS = {
     "quote_lead_days": [12, 20],             # check-in between 12 and 20 days ahead (nearest to 14 first)
     "quote_guests": 2,
     "quote_max_nights": 7,                   # skip the quote if the minimum stay is longer than this
+    "ai_enabled": False,                     # Saturday analysis with Claude (needs config.env with the token)
+    "ai_weekday": 5,                         # 5 = sábado
+    "ai_model": "sonnet",
+    "claude_bin": "",                        # path to claude if launchd can't find it (which claude)
     "reviews_max": 100,                      # reviews per listing and run (the most recent ones)
     "reviews_weekday": None,                 # 0 = lunes ... 6 = domingo: day of the week to also read reviews (None = off)
 }

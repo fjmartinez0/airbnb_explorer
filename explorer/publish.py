@@ -14,6 +14,7 @@ import subprocess
 from datetime import datetime
 
 from .config import CALENDAR_CSV, DATA_DIR, PRICES_CSV, REVIEWS_CSV, ROOT, SNAPSHOTS_CSV, load_investment
+from .ai import viewer_ai
 from .reviews import guest_profiles
 from .storage import log, read_rows
 from .viewer_data import build_viewer_data, capture_runs, listing_details, price_quotes
@@ -32,8 +33,10 @@ def _git(args: list[str], cwd) -> str:
 
 def public_data(include_identifiers: bool) -> dict:
     snapshots = read_rows(SNAPSHOTS_CSV)
+    ai_listings, ai_global = viewer_ai()
     data = build_viewer_data(read_rows(CALENDAR_CSV), listing_details(snapshots), capture_runs(snapshots),
-                             price_quotes(read_rows(PRICES_CSV)), guest_profiles(read_rows(REVIEWS_CSV)))
+                             price_quotes(read_rows(PRICES_CSV)), guest_profiles(read_rows(REVIEWS_CSV)), ai_listings)
+    data["ai"] = ai_global
     if not include_identifiers:
         for listing in data["listings"]:
             listing["host"] = ""

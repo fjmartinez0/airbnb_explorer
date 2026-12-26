@@ -5,6 +5,7 @@
     python3 -m explorer audit [--zone ZONA]
     python3 -m explorer export-viewer
     python3 -m explorer reviews [--only LABEL ...]
+    python3 -m explorer ai [--check | --zones-only]
     python3 -m explorer notify-test
     python3 -m explorer publish
 """
@@ -35,7 +36,12 @@ def main(argv: list[str] | None = None) -> int:
     rv = sub.add_parser("reviews", help="lee las reseñas (solo datos agregados: origen, idioma, duración, tipo de viaje)")
     rv.add_argument("--only", nargs="+", metavar="LABEL", help="solo estas etiquetas")
     rv.add_argument("--visible", action="store_true")
+    rv.add_argument("--backfill-text", action="store_true",
+                    help="relee 6 meses aunque ya estén guardadas, para el primer análisis con IA (y la calificación)")
     rv.add_argument("--max", type=int, default=None, help="reseñas por anuncio (por defecto reviews_max de settings.json, 100)")
+    ai = sub.add_parser("ai", help="análisis con Claude de las reseñas pendientes y lectura de zonas")
+    ai.add_argument("--check", action="store_true", help="solo prueba que Claude responde con la suscripción")
+    ai.add_argument("--zones-only", action="store_true", help="solo rehace la lectura de zonas y el veredicto")
     sub.add_parser("notify-test", help="envía una notificación de prueba al canal de ntfy")
     sub.add_parser("publish", help="publica el visor en GitHub Pages (rama gh-pages)")
 
@@ -80,12 +86,31 @@ def main(argv: list[str] | None = None) -> int:
             listings = [l for l in listings if l.label in set(args.only)]
             if not listings:
                 raise SystemExit("Ninguna etiqueta de --only está en listings.json.")
-        out = run_reviews(listings, visible=args.visible, max_reviews=args.max or int(settings.get("reviews_max", 100)))
+        out = run_reviews(listings, visible=args.visible, max_reviews=args.max or int(settings.get("reviews_max", 100)),
+                          backfill=args.backfill_text)
         unordered = [o["label"] for o in out if o["found"] and not o.get("recent")]
         print(f"\n{sum(o['new'] for o in out)} reseñas nuevas en {len(out)} anuncios.")
         if unordered:
             print("Atención: en " + ", ".join(unordered) + " no se pudo elegir \"Más recientes\" y las reseñas "
                   "quedaron por relevancia; el perfil puede estar sesgado hacia reseñas en español.")
+        return 0
+
+    if args.command == "ai":
+        from .ai import AIError, analyse_zones, check, read_pending, run_weekly, token_warning
+        try:
+            if args.check:
+                print("Claude:", check(settings))
+            elif args.zones_only:
+                analyse_zones(settings)
+            else:
+                print(f"{len(read_pending())} reseñas pendientes de analizar.")
+                print(run_weekly(settings))
+        except AIError as exc:
+            raise SystemExit(f"IA: {exc}")
+        if args.check or args.zones_only:
+            warn = token_warning()
+            if warn:
+                print("Atención:", warn)
         return 0
 
     if args.command == "export-viewer":

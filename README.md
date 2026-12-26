@@ -143,6 +143,23 @@ cp assumptions.example.json assumptions.json
 
 Los nombres de `zone_rent_per_m2` deben coincidir con el campo `zone` de `listings.json`. Sin canon para una zona, se usa `default_rent_per_m2` (67.000).
 
+## Análisis con Claude (opcional, los sábados)
+
+Con `ai_enabled` activo, la captura del sábado (`ai_weekday`, 5 = sábado) también:
+1. lee las reseñas nuevas (pon `reviews_weekday` en 5);
+2. le pide a Claude, con `claude -p` y tu suscripción, que clasifique cada reseña nueva en una lista fija de temas (positivos y negativos), escriba una lectura breve de cada anuncio con reseñas nuevas y dos frases parafraseadas;
+3. escribe la lectura de cada zona y el veredicto entre zonas a partir de los indicadores (sin texto de reseñas).
+
+El texto de las reseñas se guarda solo hasta analizarlo y luego se borra. Se guardan los temas (`data/review_tags.csv`) y los textos de Claude (`data/ai_insights.json`).
+
+Configuración: copia `config.example.env` como `config.env` (no se sube a git), pon el token de `claude setup-token` en `CLAUDE_CODE_OAUTH_TOKEN` y la fecha en `CLAUDE_TOKEN_MADE`. Si launchd no encuentra `claude`, pon su ruta en `claude_bin` de `settings.json`.
+
+```bash
+python3 -m explorer ai --check            # prueba que Claude responde con la suscripción
+python3 -m explorer reviews --backfill-text   # una vez: relee 6 meses para el primer análisis
+python3 -m explorer ai                    # analiza lo pendiente y escribe la lectura de zonas
+```
+
 ## Datos generados
 
 | Archivo | Contenido |

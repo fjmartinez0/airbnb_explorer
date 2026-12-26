@@ -15,3 +15,6 @@ __pycache__/
 settings.json
 projects.json
 assumptions.json
+
+# Token de Claude para el análisis con IA
+config.env

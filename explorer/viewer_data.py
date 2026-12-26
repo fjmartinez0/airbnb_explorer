@@ -9,6 +9,7 @@ import json
 from datetime import date, datetime, timedelta
 
 from .config import CALENDAR_CSV, PRICES_CSV, REVIEWS_CSV, SNAPSHOTS_CSV, VIEWER_DATA_JS, load_investment, load_listings
+from .ai import viewer_ai
 from .reviews import guest_profiles
 from .storage import read_rows
 
@@ -70,7 +71,7 @@ def price_quotes(rows: list[dict]) -> dict[str, list[dict]]:
 
 def build_viewer_data(rows: list[dict], details: dict[str, dict] | None = None,
                       runs: list[dict] | None = None, quotes: dict[str, list[dict]] | None = None,
-                      guests: dict[str, dict] | None = None) -> dict:
+                      guests: dict[str, dict] | None = None, ai: dict[str, dict] | None = None) -> dict:
     # Keep only the last run of each day for each listing.
     latest: dict[tuple, dict] = {}
     for row in rows:
@@ -101,6 +102,7 @@ def build_viewer_data(rows: list[dict], details: dict[str, dict] | None = None,
             "zone": info.get("zone", ""), "host": info.get("host", ""),
             "quotes": (quotes or {}).get(label, []),
             "guests": (guests or {}).get(label),
+            **((ai or {}).get(label) or {}),
             "observations": []})
         entry["observations"].append({
             "observed_date": observed_date, "observed_time": obs["time"],
@@ -113,9 +115,11 @@ def build_viewer_data(rows: list[dict], details: dict[str, dict] | None = None,
 
 def export_viewer_data() -> None:
     snapshots = read_rows(SNAPSHOTS_CSV)
+    ai_listings, ai_global = viewer_ai()
     data = build_viewer_data(read_rows(CALENDAR_CSV), listing_details(snapshots), capture_runs(snapshots),
-                             price_quotes(read_rows(PRICES_CSV)), guest_profiles(read_rows(REVIEWS_CSV)))
+                             price_quotes(read_rows(PRICES_CSV)), guest_profiles(read_rows(REVIEWS_CSV)), ai_listings)
     data["investment"] = load_investment()
+    data["ai"] = ai_global
     VIEWER_DATA_JS.parent.mkdir(parents=True, exist_ok=True)
     VIEWER_DATA_JS.write_text(
         "window.AIRBNB_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n", encoding="utf-8")

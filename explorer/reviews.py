@@ -1,5 +1,8 @@
 """Guest profile from public reviews, stored only as derived, non-personal fields.
 
+The review text is kept only in data/reviews_pending.jsonl until the Saturday
+AI analysis classifies it; then it is deleted (see ai.py).
+
 For each review we keep: listing, date, language, origin bucket (Bogotá, rest of
 Colombia, abroad), country when abroad, and Airbnb's single highlight (length of
 stay or type of trip). Never the reviewer's name, photo, city, profile or ID.
@@ -9,18 +12,21 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import random
 import re
 import time
 import unicodedata
 from datetime import date, datetime, timedelta
 
-from .config import REVIEWS_CSV, Listing
+from .config import DATA_DIR, REVIEWS_CSV, Listing
 from .storage import append_rows, log
 
 REVIEWS_URL = "https://www.airbnb.com.co/rooms/{listing_id}/reviews?currency=COP"
 REVIEW_FIELDS = ["review_key", "label", "listing_id", "review_date", "language",
-                 "origin", "country", "stay", "trip", "captured_on"]
+                 "origin", "country", "stay", "trip", "captured_on", "rating"]
+PENDING_JSONL = DATA_DIR / "reviews_pending.jsonl"   # text waiting for the AI analysis; deleted once analysed
+RATING_KEYS = ("rating", "reviewRating", "starRating", "overallRating")
 WINDOW_DAYS = 182  # guest profile window: about 6 months
 MAX_REVIEWS = 100  # per listing and run: the most recent ones (setting reviews_max)
 
@@ -107,6 +113,73 @@ def review_key(listing_id: str, review: dict) -> str:
     return hashlib.sha1(f"{listing_id}:{raw_id}".encode()).hexdigest()[:16]
 
 
+def _rating(review: dict) -> str:
+    for k in RATING_KEYS:
+        v = review.get(k)
+        if isinstance(v, (int, float)) and 0 < v <= 5:
+            return str(v)
+    return ""
+
+
+def _text(review: dict) -> str:
+    for k in ("comments", "localizedReview", "reviewText"):
+        v = review.get(k)
+        if isinstance(v, dict):
+            v = v.get("comments") or v.get("text") or ""
+        if isinstance(v, str) and v.strip():
+            return " ".join(v.split())[:1500]
+    return ""
+
+
+def ensure_schema() -> None:
+    """Add columns introduced later (rating) to an existing reviews.csv."""
+    if not REVIEWS_CSV.exists():
+        return
+    with REVIEWS_CSV.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames == REVIEW_FIELDS:
+            return
+        rows = list(reader)
+    with REVIEWS_CSV.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=REVIEW_FIELDS)
+        w.writeheader()
+        w.writerows({k: r.get(k, "") for k in REVIEW_FIELDS} for r in rows)
+
+
+def update_ratings(ratings: dict[str, str]) -> None:
+    """Fill the rating of reviews already stored (used by the first re-read)."""
+    if not ratings or not REVIEWS_CSV.exists():
+        return
+    ensure_schema()
+    with REVIEWS_CSV.open(newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    changed = False
+    for r in rows:
+        if not r.get("rating") and ratings.get(r["review_key"]):
+            r["rating"] = ratings[r["review_key"]]; changed = True
+    if changed:
+        with REVIEWS_CSV.open("w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=REVIEW_FIELDS)
+            w.writeheader(); w.writerows(rows)
+
+
+def add_pending(rows: list[dict]) -> None:
+    """Queue review text for the AI analysis (only reviews not queued yet)."""
+    rows = [r for r in rows if r.get("_text")]
+    if not rows:
+        return
+    queued = set()
+    if PENDING_JSONL.exists():
+        queued = {json.loads(l)["review_key"] for l in PENDING_JSONL.read_text(encoding="utf-8").splitlines() if l.strip()}
+    with PENDING_JSONL.open("a", encoding="utf-8") as f:
+        for r in rows:
+            if r["review_key"] in queued:
+                continue
+            f.write(json.dumps({"review_key": r["review_key"], "label": r["label"], "review_date": r["review_date"],
+                                "language": r["language"], "rating": r.get("rating", ""), "text": r["_text"]},
+                               ensure_ascii=False) + "\n")
+
+
 def parse_reviews(payloads: list, label: str, listing_id: str, today: date) -> list[dict]:
     rows, seen = [], set()
     for review in (r for p in payloads for r in _review_objects(p)):
@@ -120,7 +193,7 @@ def parse_reviews(payloads: list, label: str, listing_id: str, today: date) -> l
         rows.append({"review_key": key, "label": label, "listing_id": listing_id,
                      "review_date": str(review.get("createdAt", ""))[:10], "language": lang,
                      "origin": origin, "country": country, "stay": stay, "trip": trip,
-                     "captured_on": today.isoformat()})
+                     "captured_on": today.isoformat(), "rating": _rating(review), "_text": _text(review)})
     return rows
 
 
@@ -217,12 +290,16 @@ def known_keys() -> set[str]:
 
 
 def capture_listing_reviews(context, listing: Listing, keys: set[str] | None = None,
-                            max_reviews: int = MAX_REVIEWS) -> dict:
-    """Fetch, store the new reviews and return a short summary for the log."""
+                            max_reviews: int = MAX_REVIEWS, backfill: bool = False) -> dict:
+    """Fetch, store the new reviews and return a short summary for the log.
+
+    backfill=True re-reads the last 6 months even if the reviews are already stored, to queue
+    their text for the first AI analysis and to fill their rating.
+    """
     today = date.today()
     keys = known_keys() if keys is None else keys
     since = (today - timedelta(days=WINDOW_DAYS)).isoformat()
-    payloads, recent = fetch_reviews(context, listing.listing_id, since, max_reviews, keys)
+    payloads, recent = fetch_reviews(context, listing.listing_id, since, max_reviews, None if backfill else keys)
     rows = parse_reviews(payloads, listing.label, listing.listing_id, today)
     # Keep at most the `max_reviews` most recent ones.
     capped = len(rows) > max_reviews
@@ -230,8 +307,14 @@ def capture_listing_reviews(context, listing: Listing, keys: set[str] | None = N
     new = [r for r in rows if r["review_key"] not in keys]
     reached_known = len(new) < len(rows)  # stopped at reviews already stored: nothing older is missing
     if new:
-        append_rows(REVIEWS_CSV, REVIEW_FIELDS, new)
+        ensure_schema()
+        append_rows(REVIEWS_CSV, REVIEW_FIELDS, [{k: r[k] for k in REVIEW_FIELDS} for r in new])
         keys.update(r["review_key"] for r in new)
+    if backfill:
+        update_ratings({r["review_key"]: r["rating"] for r in rows if r["rating"]})
+        add_pending([r for r in rows if r["review_date"] >= since])
+    else:
+        add_pending(new)
     dates = [r["review_date"] for r in rows if r["review_date"]]
     newest_first = recent or dates == sorted(dates, reverse=True)
     summary = {"label": listing.label, "found": len(rows), "new": len(new),
@@ -247,14 +330,15 @@ def capture_listing_reviews(context, listing: Listing, keys: set[str] | None = N
     return summary
 
 
-def run_reviews(listings: list[Listing], visible: bool = False, max_reviews: int = MAX_REVIEWS) -> list[dict]:
+def run_reviews(listings: list[Listing], visible: bool = False, max_reviews: int = MAX_REVIEWS,
+                backfill: bool = False) -> list[dict]:
     from .scraper import browser_context
     keys, out = known_keys(), []
     with browser_context(visible=visible) as context:
         for i, listing in enumerate(listings):
             if i:
                 time.sleep(random.uniform(45, 120))
-            out.append(capture_listing_reviews(context, listing, keys, max_reviews))
+            out.append(capture_listing_reviews(context, listing, keys, max_reviews, backfill))
     return out
 
 

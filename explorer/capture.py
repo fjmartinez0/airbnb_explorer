@@ -203,8 +203,18 @@ def run_capture(listings: list[Listing], settings: dict, visible: bool = False,
                     log(f"{listing.label}: no se pudieron leer las reseñas ({type(exc).__name__})")
             results.append(outcome)
 
+    ai_line = ""
+    if settings.get("ai_enabled") and datetime.now().weekday() == int(settings.get("ai_weekday", 5)):
+        from .ai import AIError, run_weekly
+        try:
+            ai_line = run_weekly(settings)
+        except Exception as exc:  # the AI must never break the capture
+            ai_line = f"⚠ IA: {type(exc).__name__}: {exc}"[:300]
+            log(ai_line)
     export_viewer_data()
     title, body, priority, tags = notify.capture_summary(results)
+    if ai_line:
+        body += "\n" + ai_line
     if settings.get("publish_github_pages"):
         from .publish import publish_site
         try:
