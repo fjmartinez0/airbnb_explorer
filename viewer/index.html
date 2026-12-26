@@ -120,7 +120,8 @@ td.miss, .sw.miss { background: repeating-linear-gradient(135deg, var(--miss) 0 
 td.c:hover { outline: 2px solid var(--fg); }
 td.ntc { background: var(--miss); }
 .zm-wrap { padding: 8px 12px 12px; }
-table.zm { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 560px; }
+table.zm { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 560px; table-layout: fixed; }
+table.zm col.zm-c0 { width: 15em; }
 table.zm th, table.zm td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
 table.zm thead th { vertical-align: bottom; font-weight: 700; font-size: 0.9rem; }
 table.zm .zm-n { display: block; font-family: var(--f-mono); font-size: 0.72rem; color: var(--muted); font-weight: 400; margin-top: 2px; }
@@ -132,7 +133,9 @@ table.zm td.best { color: var(--good); font-weight: 600; }
 table.zm tr.zm-grp { cursor: pointer; }
 table.zm tr.zm-grp .caret { display: inline-block; width: 1.1em; }
 table.zm .zm-gnote { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
-table.zm td .stk { min-width: 130px; }
+table.zm td .stk { min-width: 0; }
+table.zm.zm-prof td { white-space: normal; font-size: 0.8rem; }
+.zm-wrap h2 { margin: 6px 0 2px; }
 .stk { display: flex; height: 20px; border-radius: 5px; overflow: hidden; background: var(--free); }
 .stk span { display: flex; align-items: center; justify-content: center; height: 100%; font-family: var(--f-mono); font-size: 0.7rem; font-weight: 500; color: #2A2F3A; white-space: nowrap; overflow: hidden; }
 .stk span + span { border-left: 1px solid rgba(255,255,255,.7); }
@@ -269,6 +272,11 @@ details summary { cursor: pointer; }
       <span class="badge" id="badge">Datos de ejemplo</span>
     </div>
     <section class="panel zm-wrap"><div class="scroll"><table class="zm" id="zones"></table></div><p class="note" id="zmNote"></p></section>
+    <section class="panel zm-wrap">
+      <h2>Perfil de reserva y del huésped</h2>
+      <div class="scroll"><table class="zm zm-prof" id="zprof"></table></div>
+      <p class="note" id="zprofNote"></p>
+    </section>
     <p class="note" style="margin:0;color:var(--muted);font-size:0.85rem;max-width:80ch">Precio por noche: total que paga el huésped por una estadía de 2 noches a unos 14 días, dividido por las noches, con tarifas incluidas. El anfitrión recibe menos: Airbnb le descuenta su comisión.</p>
 
     <section class="panel">
@@ -727,25 +735,31 @@ function renderZones() {
     ["Duración declarada", legend(PAL.stay), null, c => stackBar(gParts.stay(c.gp), PAL.stay, MIN_ZONE, "reseñas con duración")],
     ["Idioma de la reseña", legend(PAL.lang), null, c => stackBar(gParts.lang(c.gp), PAL.lang, MIN_ZONE, "reseñas")],
   ];
-  let h = `<thead><tr><th class="zm-ind"></th>${cols.map(c => `<th><span class="zchip"><i style="background:${c.z.color}"></i>${esc(c.z.name)}</span>
+  const head = `<colgroup><col class="zm-c0">${cols.map(() => "<col>").join("")}</colgroup><thead><tr><th class="zm-ind"></th>${cols.map(c => `<th><span class="zchip"><i style="background:${c.z.color}"></i>${esc(c.z.name)}</span>
     <span class="zm-n">${c.z.listings.length} anuncio${c.z.listings.length === 1 ? "" : "s"}${c.nt ? ` · ${c.nt}*` : ""}</span></th>`).join("")}</tr></thead><tbody>`;
   let closed = []; try { closed = JSON.parse(store.get("ae_zm_closed") || "[]"); } catch (e) {}
-  let grp = "";
-  R.forEach(([lab, sub, num, txt, big, hi]) => {
-    if (lab === "g") { grp = sub; const shut = closed.includes(grp);
-      h += `<tr class="zm-grp" data-g="${esc(grp)}" tabindex="0" role="button" aria-expanded="${!shut}"><td colspan="${cols.length + 1}"><span class="caret">${shut ? "▸" : "▾"}</span>${sub}${num ? `<span class="zm-gnote">· ${num}</span>` : ""}</td></tr>`; return; }
-    const hideRow = closed.includes(grp);
-    // El mayor valor de la fila, comparado como se ve en pantalla (los empates salen todos en verde).
-    const vals = num ? cols.map(c => num(c)).filter(v => v != null && isFinite(v)) : [];
-    const bestTxt = hi && vals.length > 1 ? txt(cols.find(c => num(c) === Math.max(...vals))) : null;
-    h += `<tr data-in="${esc(grp)}"${hideRow ? " hidden" : ""}${big ? ` class="zm-big"` : ""}><th class="zm-ind">${lab}${sub ? `<span>${sub}</span>` : ""}</th>` +
-      cols.map(c => `<td class="${bestTxt != null && bestTxt !== "–" && txt(c) === bestTxt ? "best" : ""}">${txt(c)}</td>`).join("") + "</tr>";
-  });
-  $("zones").innerHTML = h + "</tbody>";
-  $("zones").querySelectorAll("tr.zm-grp").forEach(tr => { const toggle = () => {
+  const split = R.findIndex(r => r[0] === "g" && r[1] === "Perfil de reserva");
+  const body = rows => { let h = "", grp = "";
+    rows.forEach(([lab, sub, num, txt, big, hi]) => {
+      if (lab === "g") { grp = sub; const shut = closed.includes(grp);
+        h += `<tr class="zm-grp" data-g="${esc(grp)}" tabindex="0" role="button" aria-expanded="${!shut}"><td colspan="${cols.length + 1}"><span class="caret">${shut ? "▸" : "▾"}</span>${sub}${num ? `<span class="zm-gnote">· ${num}</span>` : ""}</td></tr>`; return; }
+      const hideRow = closed.includes(grp);
+      // El mayor valor de la fila, comparado como se ve en pantalla (los empates salen todos en verde).
+      const vals = num ? cols.map(c => num(c)).filter(v => v != null && isFinite(v)) : [];
+      const bestTxt = hi && vals.length > 1 ? txt(cols.find(c => num(c) === Math.max(...vals))) : null;
+      h += `<tr data-in="${esc(grp)}"${hideRow ? " hidden" : ""}${big ? ` class="zm-big"` : ""}><th class="zm-ind">${lab}${sub ? `<span>${sub}</span>` : ""}</th>` +
+        cols.map(c => `<td class="${bestTxt != null && bestTxt !== "–" && txt(c) === bestTxt ? "best" : ""}">${txt(c)}</td>`).join("") + "</tr>";
+    });
+    return h; };
+  $("zones").innerHTML = head + body(R.slice(0, split)) + "</tbody>";
+  $("zprof").innerHTML = head + body(R.slice(split)) + "</tbody>";
+  ["zones", "zprof"].forEach(id => $(id).querySelectorAll("tr.zm-grp").forEach(tr => { const toggle = () => {
       const g = tr.dataset.g, set = new Set(closed); set.has(g) ? set.delete(g) : set.add(g); closed = [...set];
       store.set("ae_zm_closed", JSON.stringify(closed)); renderZones(); };
-    tr.onclick = toggle; tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }; });
+    tr.onclick = toggle; tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }; }));
+  $("zprofNote").innerHTML = `Calculado con los anuncios activos. Perfil de reserva: reservas detectadas en los últimos ${BOOK_DAYS} días (todas las reservas, no solo las que dejan reseña). ` +
+    `Perfil del huésped: reseñas de los últimos 6 meses; describe a los huéspedes que dejan reseña. Cada reseña trae un solo dato destacado (la duración o el tipo de viaje), así que el tipo de viaje es un mínimo. ` +
+    `Con menos de ${MIN_ZONE} reservas o reseñas en la zona se muestra "–". Pasa el cursor sobre una barra para ver cada tramo.`;
   const nt = cols.reduce((a, c) => a + c.nt, 0);
   $("zmNote").innerHTML = `En verde, el mayor valor de la fila. Salvo "Ocupación, todos", todo se calcula con los anuncios activos: un anuncio es inactivo si no tiene ninguna reserva detectada en todo su historial, con al menos ${INACTIVE_DAYS} días observados (los de historia más corta cuentan como activos). Ingreso bruto y utilidad: del último mes real, sin importar el periodo elegido. Ingreso bruto = precio mediano de los últimos 30 días × noches ocupadas en las últimas 30 noches, lo que pagaron los huéspedes con tarifas; si faltan noches por observar se escala a 30. ` +
     `Utilidad operativa: bruto − comisión de Airbnb (${pctf(feePct())}) − ${MGMT === "op" ? `operador (${fmtA("opfee", A.opfee)}%)` : "limpieza por salida"} − servicios (${cop(A.util)}); antes de administración, predial y mantenimiento, que dependen de cada unidad. Se cambian en Rentabilidad.` +
