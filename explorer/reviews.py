@@ -29,6 +29,7 @@ PENDING_JSONL = DATA_DIR / "reviews_pending.jsonl"   # text waiting for the AI a
 RATING_KEYS = ("rating", "reviewRating", "starRating", "overallRating")
 WINDOW_DAYS = 182  # guest profile window: about 6 months
 MAX_REVIEWS = 100  # per listing and run: the most recent ones (setting reviews_max)
+PAGE_SIZE = 24     # reviews Airbnb sends per page
 
 US_STATES = {
     "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware",
@@ -326,7 +327,9 @@ def capture_listing_reviews(context, listing: Listing, keys: set[str] | None = N
         + (", orden: más recientes" if recent else ", orden: relevancia (no se pudo cambiar)")
         + (f", tope de {max_reviews}" if capped or len(rows) >= max_reviews else "")
         + (", ya tenía las anteriores" if reached_known else "")
-        + ("" if summary["covers_window"] or not dates or len(rows) >= max_reviews else ", no alcanza a cubrir 6 meses"))
+        + ("" if summary["covers_window"] or not dates or len(rows) >= max_reviews
+           else ", son todas las que tiene" if len(rows) < PAGE_SIZE
+           else ", no alcanza a cubrir 6 meses (solo cargó la primera página)"))
     return summary
 
 

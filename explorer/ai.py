@@ -22,7 +22,22 @@ import shutil
 import subprocess
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from statistics import mean, median
+from statistics import mean as _mean, median as _median
+
+
+def mean(values):
+    """Average that returns None for an empty list (a new zone has no observed nights yet)."""
+    values = [v for v in values if v is not None]
+    return _mean(values) if values else None
+
+
+def median(values):
+    values = [v for v in values if v is not None]
+    return _median(values) if values else None
+
+
+def rnd(v, nd=0):
+    return None if v is None else (round(v) if nd == 0 else round(v, nd))
 
 from .config import DATA_DIR, PRICES_CSV, REVIEWS_CSV, ROOT, load_listings
 from .reviews import PENDING_JSONL, WINDOW_DAYS
@@ -225,8 +240,8 @@ def build_facts(today: date | None = None) -> dict:
         ntag = len({t["review_key"] for t in ztags})
         zones[z] = {
             "listings": len(labs), "active": len(act), "inactive": len(labs) - len(act),
-            "occupancy_30d_pct_active": round(mean([per[l]["occupancy_30d_pct"] for l in act if per[l]["occupancy_30d_pct"] is not None])) if act else None,
-            "gross_month_median": round(median([per[l]["gross_month"] for l in grossed])) if grossed else None,
+            "occupancy_30d_pct_active": rnd(mean([per[l]["occupancy_30d_pct"] for l in act])),
+            "gross_month_median": rnd(median([per[l]["gross_month"] for l in grossed])),
             "price_median": round(median([per[l]["price_per_night"] for l in act if per[l]["price_per_night"]])) if any(per[l]["price_per_night"] for l in act) else None,
             "bookings_90d": len(nights),
             "weekday_only_pct": _share(len(nights) - we, len(nights)),

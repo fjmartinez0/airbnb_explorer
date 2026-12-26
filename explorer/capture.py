@@ -175,7 +175,7 @@ def run_capture(listings: list[Listing], settings: dict, visible: bool = False,
     order = list(listings)
     random.shuffle(order)  # a different order every day
     weekday = settings.get("reviews_weekday")
-    read_reviews = weekday is not None and datetime.now().weekday() == int(weekday)
+    read_reviews = scheduled and weekday is not None and datetime.now().weekday() == int(weekday)
     review_keys = known_keys() if read_reviews else set()
     if read_reviews:
         log("Hoy también se leen las reseñas (reviews_weekday)")
@@ -204,7 +204,7 @@ def run_capture(listings: list[Listing], settings: dict, visible: bool = False,
             results.append(outcome)
 
     ai_line = ""
-    if settings.get("ai_enabled") and datetime.now().weekday() == int(settings.get("ai_weekday", 5)):
+    if scheduled and settings.get("ai_enabled") and datetime.now().weekday() == int(settings.get("ai_weekday", 5)):
         from .ai import AIError, run_weekly
         try:
             ai_line = run_weekly(settings)
