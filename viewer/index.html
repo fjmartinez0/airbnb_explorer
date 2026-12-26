@@ -133,6 +133,8 @@ table.zm td.best { color: var(--good); font-weight: 600; }
 table.zm tr.zm-grp td { text-align: left; font-family: var(--f-body); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; padding-top: 14px; border-bottom: 0; }
 table.hm thead th.colh { font-family: var(--f-body); font-size: 0.66rem; padding: 2px 4px; text-align: right; color: var(--muted); }
 table.hm td.pct.strong { font-weight: 600; }
+table.hm td.pct.calc { color: var(--muted); font-size: 0.7rem; }
+.calc-sub { display: block; font-size: 0.7rem; color: var(--muted); }
 .heros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .znote { font-size: 0.78rem; color: var(--warn); }
 
@@ -263,7 +265,7 @@ details summary { cursor: pointer; }
       </div>
       <div class="scroll"><table class="hm" id="hm"></table></div>
       <p class="note">Una fila por anuncio. Siempre son las 30 noches siguientes a la última captura: la ventana avanza sola. Toca un anuncio para ver su detalle.</p>
-      <p class="note"><b>Reserv. 30 d</b>: noches futuras ya reservadas o bloqueadas (mira hacia adelante). <b>Ocup.</b>: noches del periodo que ya pasaron y quedaron no disponibles (mira hacia atrás; es la ocupación). <b>Bruto/mes</b>: precio mediano por noche × ocupación × 30, lo que paga el huésped con tarifas, antes de la comisión de Airbnb y de cualquier gasto; aparece con 7 noches observadas o más. * = aviso previo corregido.</p>
+      <p class="note"><b>Reserv. próx. 30 d</b>: de las próximas 30 noches, cuántas ya están reservadas o bloqueadas (mira hacia adelante). <b>Ocup.</b>: de las noches que ya pasaron en el periodo elegido (últimos 7, 14 o 30 días), cuántas quedaron no disponibles; es la ocupación. <b>Ingreso bruto/mes</b> = precio mediano por noche × noches ocupadas en un mes (ocupación × 30). Es lo que paga el huésped con tarifas, antes de la comisión de Airbnb y de cualquier gasto. Aparece con 7 o más noches observadas y precio en el periodo. Pasa el cursor sobre la cifra para ver el detalle. * = aviso previo corregido.</p>
     </section>
 
     <div class="grid2">
@@ -647,9 +649,9 @@ function renderHeat() {
   const nights = Array.from({length: 30}, (_, k) => REF + k*DAY);
   $("hmSub").textContent = `Del ${fl(nights[0])} al ${fl(nights[29])}, según la última captura buena de cada anuncio.`;
   const from = periodFrom(), gross = new Map(priceRows().map(r => [r.l.label, r]));
-  let h = `<thead><tr><th class="corner"></th>${nights.map(n => `<th class="${isWE(n) ? "we" : ""}">${DOW1[dw(n)]}<br>${dd(n)}</th>`).join("")}<th class="colh">Reserv.<br>30 d</th><th class="colh">Ocup.<br>${PERIOD === "all" ? "todo" : PERIOD + " d"}</th><th class="colh">Bruto<br>/mes</th></tr></thead><tbody>`;
+  let h = `<thead><tr><th class="corner"></th>${nights.map(n => `<th class="${isWE(n) ? "we" : ""}">${DOW1[dw(n)]}<br>${dd(n)}</th>`).join("")}<th class="colh">Reserv.<br>próx. 30 d</th><th class="colh">Ocup.<br>${perShort()}</th><th class="colh">Precio × noches<br>por mes</th><th class="colh">Ingreso<br>bruto/mes</th></tr></thead><tbody>`;
   ZONES.forEach(z => {
-    h += `<tr class="zrow"><th colspan="34"><span class="zchip"><i style="background:${z.color}"></i>${esc(z.name)}</span></th></tr>`;
+    h += `<tr class="zrow"><th colspan="35"><span class="zchip"><i style="background:${z.color}"></i>${esc(z.name)}</span></th></tr>`;
     z.listings.forEach(l => {
       let ref7 = l.obs[0]; for (const o of l.obs) if (o.t <= l.last.t - 7*DAY) ref7 = o;
       let occ = 0, known = 0;
@@ -658,15 +660,21 @@ function renderHeat() {
         if (v != null) { known++; if (v) { c = "free"; t = "libre"; } else { occ++; const w = at(ref7, n); c = w === true && ref7 !== l.last ? "new" : "occ"; t = c === "new" ? "reservada en los últimos 7 días" : "no disponible"; } }
         return `<td class="c ${c}" title="${esc(l.label)} · ${fl(n)}: ${t}"></td>`; }).join("") + `<td class="pct" title="Noches reservadas o bloqueadas de las próximas 30">${known ? Math.round(100*occ/known) + "%" : "–"}</td>` +
         `<td class="pct strong" title="Ocupación de las noches ya pasadas, ${periodLabel()}${l.notice ? ` · aviso previo de ${l.notice} día${l.notice > 1 ? "s" : ""} corregido` : ""}">${pct(occupancy(l, from))}${l.notice ? "*" : ""}</td>` +
-        `<td class="pct strong" title="${grossTip(gross.get(l.label))}">${mill(gross.get(l.label)?.guest)}</td></tr>`;
+        `<td class="pct calc" title="${grossTip(gross.get(l.label))}">${grossCalc(gross.get(l.label))}</td>` +
+        `<td class="pct strong" title="${grossTip(gross.get(l.label))}">${l.inactive ? "–" : mill(gross.get(l.label)?.guest)}</td></tr>`;
     });
   });
   $("hm").innerHTML = h + "</tbody>";
 }
+const perShort = () => PERIOD === "all" ? "todo" : `últ. ${PERIOD} d`;
+const kShort = v => v == null ? "–" : v >= 1e6 ? `$${(v / 1e6).toLocaleString("es-CO", { maximumFractionDigits: 1 })} M` : `$${Math.round(v / 1000)}k`;
+const nightsMonth = r => Math.round(r.occ * 30 * 10) / 10;
+// "$155k × 28,5 noches": precio mediano por noche × noches ocupadas estimadas en un mes (ocupación × 30)
+const grossCalc = r => r && r.guest != null ? `${kShort(r.ppn)} × ${nightsMonth(r).toLocaleString("es-CO")} noches` : "";
 function grossTip(r) {
   if (!r) return "";
   if (r.guest == null) return r.ppn == null ? "Sin cotizaciones de precio en el periodo" : `Menos de ${MIN_NIGHTS} noches observadas en el periodo`;
-  return `${cop(r.ppn)}/noche × ${Math.round(r.occ * 100)}% × 30 noches (lo que paga el huésped, con tarifas)`;
+  return `${cop(r.ppn)} por noche (mediana de ${r.quotes.length} cotizaciones) × ${nightsMonth(r).toLocaleString("es-CO")} noches (ocupación ${Math.round(r.occ * 100)}% × 30) = ${cop(r.guest)} al mes, lo que paga el huésped con tarifas`;
 }
 function renderTrend() {
   const from = periodFrom(), days = CAPS.filter(t => t > from && LIST.some(l => l.byT.has(t)));
@@ -721,9 +729,9 @@ function renderLeadZones() {
 }
 function renderTable() {
   const from = periodFrom(), gross = new Map(priceRows().map(r => [r.l.label, r]));
-  $("listingTable").innerHTML = `<thead><tr><th>Anuncio</th><th>Zona</th><th class="n">Ocupación</th><th class="n">Reserv. 30 d</th><th class="n">Reservas</th><th class="n">Antic. mediana</th><th class="n">Precio/noche</th><th class="n">Bruto/mes</th><th class="n">Último dato</th></tr></thead><tbody>` +
+  $("listingTable").innerHTML = `<thead><tr><th>Anuncio</th><th>Zona</th><th class="n">Ocup. ${perShort()}</th><th class="n">Reserv. próx. 30 d</th><th class="n">Reservas</th><th class="n">Antic. mediana</th><th class="n">Precio/noche</th><th class="n">Ingreso bruto/mes</th><th class="n">Último dato</th></tr></thead><tbody>` +
     ZONES.flatMap(z => z.listings).map(l => { const res = bookings(l, from), lead = med(res.map(e => e.lead)), pr = priceStats(quotesIn(l, from)), gr = gross.get(l.label);
-      return `<tr class="click" tabindex="0" data-l="${esc(l.label)}"><td class="name">${esc(l.name)}${inactiveTag(l)}</td><td><span class="zchip"><i style="background:${l.zoneObj.color}"></i>${esc(l.zone)}</span></td><td class="n">${pct(occupancy(l, from))}${l.notice ? "*" : ""}</td><td class="n">${pct(blocked30(l.last, REF, l.notice))}</td><td class="n">${res.length}</td><td class="n">${lead == null ? "–" : lead + " d"}</td><td class="n">${cop(pr.med)}</td><td class="n" title="${grossTip(gr)}">${mill(gr?.guest)}</td><td class="n" style="${l.last.t < REF ? "color:var(--bad)" : ""}">${fs(l.last.t)}</td></tr>`; }).join("") + `</tbody>`;
+      return `<tr class="click" tabindex="0" data-l="${esc(l.label)}"><td class="name">${esc(l.name)}${inactiveTag(l)}</td><td><span class="zchip"><i style="background:${l.zoneObj.color}"></i>${esc(l.zone)}</span></td><td class="n">${pct(occupancy(l, from))}${l.notice ? "*" : ""}</td><td class="n">${pct(blocked30(l.last, REF, l.notice))}</td><td class="n">${res.length}</td><td class="n">${lead == null ? "–" : lead + " d"}</td><td class="n">${cop(pr.med)}</td><td class="n" title="${grossTip(gr)}">${mill(gr?.guest)}${gr && gr.guest != null ? `<span class="calc-sub">${grossCalc(gr)}</span>` : ""}</td><td class="n" style="${l.last.t < REF ? "color:var(--bad)" : ""}">${fs(l.last.t)}</td></tr>`; }).join("") + `</tbody>`;
 }
 function renderHealth() {
   const days = CAPS.slice(-30);
