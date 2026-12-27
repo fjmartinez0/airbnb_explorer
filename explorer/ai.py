@@ -384,6 +384,10 @@ ZONES_PROMPT = (
 
 def analyse_listings(settings: dict, facts: dict) -> int:
     pending = read_pending()
+    tagged = {t["review_key"] for t in read_rows(TAGS_CSV)}
+    if any(r["review_key"] in tagged for r in pending):   # analysed before: drop, never count twice
+        drop_pending({r["review_key"] for r in pending if r["review_key"] in tagged})
+        pending = [r for r in pending if r["review_key"] not in tagged]
     if not pending:
         return 0
     insights = load_insights()

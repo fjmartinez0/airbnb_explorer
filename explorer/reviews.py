@@ -169,6 +169,12 @@ def add_pending(rows: list[dict]) -> None:
     rows = [r for r in rows if r.get("_text")]
     if not rows:
         return
+    tagged = set()  # already analysed by the AI: never queue them again
+    tags_csv = DATA_DIR / "review_tags.csv"
+    if tags_csv.exists():
+        with tags_csv.open(newline="", encoding="utf-8") as f:
+            tagged = {r["review_key"] for r in csv.DictReader(f)}
+    rows = [r for r in rows if r["review_key"] not in tagged]
     queued = set()
     if PENDING_JSONL.exists():
         queued = {json.loads(l)["review_key"] for l in PENDING_JSONL.read_text(encoding="utf-8").splitlines() if l.strip()}
