@@ -136,6 +136,10 @@ table.zm .zm-ind span { display: block; font-size: 0.74rem; color: var(--muted);
 table.zm td { font-family: var(--f-mono); font-size: 0.86rem; }
 table.zm tr.zm-big td { font-size: 1.25rem; font-weight: 500; }
 table.zm td.best { color: var(--good); font-weight: 600; }
+table.zm-mon td { text-align: center; }
+table.zm-mon td.part { outline: 1px dashed var(--muted); outline-offset: -3px; }
+table.zm-mon th.m { text-align: center; }
+table.zm-mon th:first-child { text-align: left; width: 180px; }
 table.zm tr.zm-grp { cursor: pointer; }
 table.zm tr.zm-grp .caret { display: inline-block; width: 1.1em; }
 table.zm .zm-gnote { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
@@ -312,6 +316,11 @@ details summary { cursor: pointer; }
       <span class="badge" id="badge">Datos de ejemplo</span>
     </div>
     <section class="panel zm-wrap"><div class="scroll"><table class="zm" id="zones"></table></div><div class="zm-foot" id="zmNote"></div></section>
+    <section class="panel zm-wrap">
+      <div class="lz-head"><h2>Demanda por mes</h2><div class="seg" id="mInd"><button type="button" data-v="occ">Ocupación</button><button type="button" data-v="ppn">Precio/noche</button><button type="button" data-v="gross">Ingreso bruto/mes</button></div></div>
+      <div class="scroll"><table class="zm zm-mon" id="monthly"></table></div>
+      <div class="zm-foot" id="monNote"></div>
+    </section>
     <section class="panel zm-wrap">
       <h2>Perfil de reserva y del huésped</h2>
       <div class="scroll"><table class="zm zm-prof" id="zprof"></table></div>
@@ -610,6 +619,8 @@ const NOTICE_SHARE = 0.6, NOTICE_MIN_PAIRS = 5;
 // Un anuncio con una sola reserva sigue activo; los de historia corta no se clasifican.
 const INACTIVE_DAYS = 21;
 const activeOf = ls => ls.filter(l => !l.inactive);
+// Reseñas y huéspedes: los anuncios fuera de mercado sí cuentan (un bloqueo no cambia lo que dice un huésped); los inactivos sin reservas no.
+const reviewsOf = ls => ls.filter(l => !l.dead);
 const inactiveTag = l => l.offmkt && !l.dead ? ` <span class="itag" title="${Math.round(l.outPct)}% de las últimas 30 noches en estancias largas o bloqueos: no entra en ocupación de activos, ingreso ni rentabilidad">fuera de mercado</span>`
   : l.inactive ? ` <span class="itag" title="0 reservas en ${l.days} días observados: no entra en ocupación de activos, ingreso ni rentabilidad">inactivo</span>` : "";
 // Noches fuera del mercado de renta corta: las de bloques de LONG_BLOCK noches o más tomados de una vez, y las que ya estaban
@@ -658,10 +669,10 @@ function events(l) {
 const bookings = (l, from, to = Infinity) => l.events.filter(e => e.type === "new" && !e.block && e.obs > from && e.obs <= to);
 function blocked30(o, start, skip = 0, out = null) { let b = 0, n = 0; for (let k = skip; k < 30; k++) { if (out && out.has(start + k*DAY)) continue; const v = at(o, start + k*DAY); if (v != null) { n++; if (!v) b++; } } return n ? 100*b/n : null; }
 function occupancy(l, from) { const r = occupancyN(l, from); return r.n ? 100 * r.occ / r.n : null; }
-function occupancyN(l, from) {
+function occupancyN(l, from, to = Infinity) {
   let n = 0, occ = 0, out = 0;
   const K = (l.notice || 0) * DAY;
-  for (let t = Math.max(from, l.obs[0].t + K); t < l.last.t; t += DAY) {
+  for (let t = Math.max(from, l.obs[0].t + K); t < Math.min(l.last.t, to); t += DAY) {
     let seen = null; for (const o of l.obs) { if (o.t > t - K) break; const v = at(o, t); if (v != null) seen = v; }
     if (seen == null) continue;
     if (l.out && l.out.has(t)) { out++; continue; }
@@ -769,7 +780,7 @@ function tripText(g, min) {
   return ["ninos", "grupo", "mascota"].map(k => Math.round(100 * (g.trip[k] || 0) / g.n) + "%").join(" · ");
 }
 function renderProfile(l) {
-  const z = l.zoneObj, act = activeOf(z.listings), bl = bookingProfile([l]), bz = bookingProfile(act), gl = guestProfile([l]), gz = guestProfile(act);
+  const z = l.zoneObj, act = activeOf(z.listings), bl = bookingProfile([l]), bz = bookingProfile(act), gl = guestProfile([l]), gz = guestProfile(reviewsOf(z.listings));
   $("profNote").textContent = `${bl.n} reservas detectadas en los últimos ${BOOK_DAYS} días · ${gl.n} reseñas de los últimos 6 meses. ` +
     `Comparado con los anuncios activos de ${z.name} (${bz.n} reservas, ${gz.n} reseñas). Con menos de ${MIN_LISTING} en el anuncio o ${MIN_ZONE} en la zona no se muestra.`;
   const block = (title, pal, a, b, what, note) => `<div class="prof-b"><div class="prof-t">${title}${note ? ` <span class="muted">· ${note}</span>` : ""}</div>
@@ -827,7 +838,7 @@ function playbook(z, cols) {
   const bp = c.bp, s = bp.n >= MIN_ZONE ? 100 * bp.oneNights / bp.nights : null;
   const minN = s == null ? "–" : s < 10 ? `2 noches: se pierde el ${Math.round(s)}% de las noches y se ahorran limpiezas`
     : s < 20 ? `2 noches con cuidado: se perdería el ${Math.round(s)}% de las noches` : `1 noche: un mínimo de 2 perdería el ${Math.round(s)}% de las noches`;
-  const a = themesAgg(activeOf(z.listings)), pos = a.n >= MIN_ZONE ? topThemes(a, "pos").map(([th]) => TH(th)).join(", ") : "–";
+  const a = themesAgg(reviewsOf(z.listings)), pos = a.n >= MIN_ZONE ? topThemes(a, "pos").map(([th]) => TH(th)).join(", ") : "–";
   const neg = a.n >= MIN_ZONE ? topThemes(a, "neg", 1)[0] : null, tags = segTags(c.bp, c.gp, MIN_ZONE).map(x => x[0]);
   return `<div class="box"><h4>Si operaras una unidad aquí</h4><div class="kv">
     <span>Público</span><span>${tags.length ? esc(tags.join(", ")) : "–"}</span><span>Precio</span><span>${price}</span>
@@ -848,7 +859,7 @@ function bestWorst(z) {
     ${txt ? `<p class="ai-txt">${esc(txt)}</p>` : ""}</div>`;
 }
 function changes(z) {
-  const a = themesAgg(activeOf(z.listings)), items = [];
+  const a = themesAgg(reviewsOf(z.listings)), items = [];
   if (a.n4 >= 10 && a.n8 >= 10) ["neg", "pos"].forEach(tone => {
     new Set([...Object.keys(a[tone + "4"]), ...Object.keys(a[tone + "8"])]).forEach(th => {
       const s4 = 100 * (a[tone + "4"][th] || 0) / a.n4, s8 = 100 * (a[tone + "8"][th] || 0) / a.n8;
@@ -860,7 +871,7 @@ function changes(z) {
   return `<div class="box"><h4>Qué cambió en las últimas 4 semanas</h4>${body}</div>`;
 }
 function ratingDrivers(z) {
-  const a = themesAgg(activeOf(z.listings));
+  const a = themesAgg(reviewsOf(z.listings));
   if (!a.rn) return `<div class="box"><h4>Qué mueve la calificación</h4><p class="muted">Airbnb no envía la calificación de cada reseña, o todavía no hay reseñas con calificación.</p></div>`;
   const avg = a.rsum / a.rn, rows = Object.entries(a.rt).filter(([, [, n]]) => n >= 5).map(([k, [s, n]]) => { const [tone, th] = k.split(":"); return { tone, th, m: s / n, d: s / n - avg, n }; });
   const neg = rows.filter(r => r.tone === "neg").sort((x, y) => x.d - y.d).slice(0, 2), pos = rows.filter(r => r.tone === "pos").sort((x, y) => y.d - x.d).slice(0, 1);
@@ -870,7 +881,7 @@ function ratingDrivers(z) {
 let LZ_ZONE = store.get("ae_lz_zone");
 function renderLectura() {
   AI = window.AIRBNB_DATA && window.AIRBNB_DATA.ai || {};
-  const cols = ZONES.map(z => ({ z, bp: bookingProfile(activeOf(z.listings)), gp: guestProfile(activeOf(z.listings)), a: themesAgg(activeOf(z.listings)) }));
+  const cols = ZONES.map(z => ({ z, bp: bookingProfile(activeOf(z.listings)), gp: guestProfile(reviewsOf(z.listings)), a: themesAgg(reviewsOf(z.listings)) }));
   $("lzMeta").textContent = AI.updated ? `Análisis con Claude del ${fl(toD(AI.updated))} · se actualiza cada sábado` : "El análisis con Claude aparece después del primer sábado con la IA activada";
   const head = `<colgroup><col class="zm-c0">${cols.map(() => "<col>").join("")}</colgroup><thead><tr><th class="zm-ind"></th>${cols.map(c => `<th><span class="zchip"><i style="background:${c.z.color}"></i>${esc(c.z.name)}</span></th>`).join("")}</tr></thead>`;
   $("lzTable").innerHTML = head + `<tbody>
@@ -904,7 +915,7 @@ function renderLectura() {
 }
 function renderListingReading(l) {
   AI = window.AIRBNB_DATA && window.AIRBNB_DATA.ai || {};
-  const z = l.zoneObj, act = activeOf(z.listings), a = themesAgg([l]), za = themesAgg(act), ai = l.ai || {};
+  const z = l.zoneObj, act = activeOf(z.listings), a = themesAgg([l]), za = themesAgg(reviewsOf(z.listings)), ai = l.ai || {};
   const mr = monthRows(), me = mr.find(r => r.l === l), zr = mr.filter(r => r.l.zone === z.name);
   $("laMeta").textContent = ai.date ? `Claude · ${fl(toD(ai.date))}` : "";
   const cmpRow = (lab, mine, zone, fmt) => `<span>${lab}</span><span>${mine == null ? "–" : fmt(mine)} <span class="muted">· zona ${zone == null ? "–" : fmt(zone)}</span></span>`;
@@ -925,7 +936,7 @@ function renderZones() {
   const cols = ZONES.map(z => { const s = zoneStats(z); z.stats = s;
     const rows = pr.filter(r => r.l.zone === z.name && r.guest != null), g = rows.map(r => r.guest);
     return { z, s, g, op: rows.map(r => pnl(r.guest, r.occ, MGMT).operating),
-             nt: z.listings.filter(l => l.notice).length, bp: bookingProfile(activeOf(z.listings)), gp: guestProfile(activeOf(z.listings)) }; });
+             nt: z.listings.filter(l => l.notice).length, bp: bookingProfile(activeOf(z.listings)), gp: guestProfile(reviewsOf(z.listings)) }; });
   const dec1 = v => v.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const range = a => a.length ? `${dec1(qt(a, .25) / 1e6)} – ${dec1(qt(a, .75) / 1e6)} M` : "–";
   const sign = v => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)) + "%";
@@ -1005,7 +1016,7 @@ function renderZones() {
       store.set("ae_zm_closed", JSON.stringify(closed)); renderZones(); };
     tr.onclick = toggle; tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }; }));
   $("zprofNote").innerHTML = "<ul>" + [
-    "<b>Base:</b> solo anuncios activos.",
+    "<b>Base:</b> reservas de anuncios activos; reseñas de activos y de los fuera de mercado (un bloqueo no cambia lo que dice el huésped).",
     `<b>Perfil de reserva:</b> todas las reservas detectadas en los últimos ${BOOK_DAYS} días.`,
     "<b>Perfil del huésped:</b> reseñas de los últimos 6 meses. Solo cuenta a quien deja reseña (cerca de 1 de cada 3 huéspedes).",
     "<b>Tipo de viaje:</b> es un mínimo; cada reseña trae la duración o el tipo de viaje, nunca ambos.",
@@ -1021,6 +1032,43 @@ function renderZones() {
     `<b>Estancias largas y bloqueos:</b> un bloque de ${LONG_BLOCK} noches o más tomado de una vez no se distingue de un bloqueo; esas noches salen de la ocupación y del ingreso (no son renta corta). Con ${Math.round(100 * OFF_MARKET_SHARE)}% o más de las últimas 30 noches así, el anuncio queda "fuera de mercado" y se trata como inactivo.`,
     ...(nt ? ["<b>*</b> anuncios con aviso previo corregido."] : []),
   ].map(s => `<li>${s}</li>`).join("") + "</ul>";
+}
+/* ---------- Demanda por mes ---------- */
+let MIND = store.get("ae_mind") || "occ";
+const MIN_MON_NIGHTS = 60, MIN_MON_QUOTES = 5;
+function monthStarts() {
+  const a = new Date(CAPS[0]), out = []; let y = a.getUTCFullYear(), m = a.getUTCMonth();
+  while (Date.UTC(y, m, 1) <= REF) { out.push(Date.UTC(y, m, 1)); m++; if (m === 12) { m = 0; y++; } }
+  return out;
+}
+// Ocupación del mes: noches ya pasadas de los anuncios activos, juntas (un anuncio con pocas noches pesa poco).
+// Precio: mediana de las cotizaciones con llegada en el mes. Ingreso: precio × ocupación × días del mes.
+function monthCell(z, m0, m1) {
+  let n = 0, occ = 0; const ps = [];
+  activeOf(z.listings).forEach(l => { const r = occupancyN(l, m0, m1); n += r.n; occ += r.occ;
+    l.quotes.forEach(q => { if (!q.out && q.ci >= m0 && q.ci < m1) ps.push(q.ppn); }); });
+  const o = n >= MIN_MON_NIGHTS ? 100 * occ / n : null, p = ps.length >= MIN_MON_QUOTES ? med(ps) : null;
+  return { n, nq: ps.length, occ: o, ppn: p, gross: o != null && p != null ? p * o / 100 * Math.round((m1 - m0) / DAY) : null };
+}
+function renderMonthly() {
+  const ms = monthStarts(); if (ms.length > 1 && (REF - ms[ms.length - 1]) / DAY < 7) ms.pop();  // mes en curso con menos de 7 días: aún no dice nada
+  const ends = ms.map((m, i) => i + 1 < ms.length ? ms[i + 1] : Date.UTC(new Date(m).getUTCFullYear(), new Date(m).getUTCMonth() + 1, 1));
+  const first = CAPS[0] > ms[0], lastPart = REF < ends[ends.length - 1];
+  const label = (m, i) => `${MON[new Date(m).getUTCMonth()]} ${String(new Date(m).getUTCFullYear()).slice(2)}${i === 0 && first ? "*" : ""}${i === ms.length - 1 && lastPart ? " (parcial)" : ""}`;
+  const cells = ZONES.map(z => ms.map((m, i) => monthCell(z, m, ends[i])));
+  const vals = cells.flat().map(c => c[MIND]).filter(v => v != null), lo = Math.min(...vals), hi = Math.max(...vals);
+  const fmt = v => v == null ? "–" : MIND === "occ" ? pct(v) : MIND === "ppn" ? cop(v) : `$${(v / 1e6).toFixed(1).replace(".", ",")} M`;
+  const sub = c => MIND === "occ" ? `${c.n} noches` : MIND === "ppn" ? `${c.nq} cotiz.` : `${c.n} n · ${c.nq} cotiz.`;
+  const shade = v => v == null || hi === lo ? "" : `background: color-mix(in srgb, var(--occ) ${Math.round(8 + 32 * (v - lo) / (hi - lo))}%, transparent)`;
+  $("monthly").innerHTML = `<thead><tr><th>Zona</th>${ms.map((m, i) => `<th class="m">${label(m, i)}</th>`).join("")}</tr></thead><tbody>` +
+    ZONES.map((z, zi) => `<tr><th><span class="zchip"><i style="background:${z.color}"></i>${esc(z.name)}</span></th>` +
+      cells[zi].map((c, i) => `<td class="${i === ms.length - 1 && lastPart ? "part" : ""}" style="${shade(c[MIND])}" title="${esc(z.name)} · ${label(ms[i], i)}: ${c.n} noches observadas, ${c.nq} cotizaciones">${fmt(c[MIND])}<span class="zm-n">${sub(c)}</span></td>`).join("") + "</tr>").join("") + "</tbody>";
+  $("monNote").innerHTML = "<ul>" + [
+    "<b>Ocupación:</b> noches ya pasadas de los anuncios activos de la zona, sumadas (un anuncio con pocas noches pesa poco). Sin estancias largas, bloqueos ni aviso previo.",
+    "<b>Precio/noche:</b> mediana de las cotizaciones con llegada en ese mes, con tarifas. <b>Ingreso bruto/mes:</b> precio × ocupación × días del mes, para un anuncio típico.",
+    `<b>"–":</b> menos de ${MIN_MON_NIGHTS} noches observadas o ${MIN_MON_QUOTES} cotizaciones. ${first ? "<b>*</b> mes incompleto: las capturas empiezan después del día 1. " : ""}${lastPart ? "Borde punteado: mes en curso." : ""}`,
+    "<b>Lectura:</b> con pocos meses no se separa temporada de tendencia; diciembre solo se confirma contra el próximo diciembre.",
+  ].map(x => `<li>${x}</li>`).join("") + "</ul>";
 }
 function renderHeat() {
   const nights = Array.from({length: 30}, (_, k) => REF + k*DAY);
@@ -1132,7 +1180,7 @@ function renderHealth() {
     return `<div class="hd ${c}" title="${fl(t)}${h.time ? " · " + esc(h.time) : ""}: ${h.ok}/${h.total} ok">${c === "g" ? "" : h.ok}</div>`; }).join("");
   $("healthLbl").innerHTML = `<span>${fs(days[0])}</span><span>${fs(days[days.length-1])}</span>`;
 }
-function renderSummary() { renderZones(); renderLectura(); renderHeat(); renderTrend(); renderLeadZones(); renderTable(); renderHealth(); }
+function renderSummary() { renderZones(); renderMonthly(); renderLectura(); renderHeat(); renderTrend(); renderLeadZones(); renderTable(); renderHealth(); }
 
 /* ---------- Detalle ---------- */
 let NIGHTS = +(store.get("ae_nights") || 30), NCAPS = +(store.get("ae_ncaps") || 14), ACTIVE = null, NOFF = 0;  // NOFF: días desde hoy de la primera noche mostrada
@@ -1409,6 +1457,7 @@ $("badge").textContent = real ? "Tus datos" : "Datos de ejemplo";
 $("badge").classList.toggle("real", !!real);
 renderStatus();
 seg("period", PERIOD, v => setPeriod(v));
+seg("mInd", MIND, v => { MIND = v; store.set("ae_mind", v); renderMonthly(); });
 seg("p-period", PERIOD, v => setPeriod(v));
 seg("nights", NIGHTS, v => { NIGHTS = +v; store.set("ae_nights", v); renderDetail(ACTIVE); });
 seg("ncaps", NCAPS, v => { NCAPS = +v; store.set("ae_ncaps", v); renderDetail(ACTIVE); });

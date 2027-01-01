@@ -190,14 +190,15 @@ def build_facts(today: date | None = None) -> dict:
         occ, obs_n = _occupancy_30(g)
         days = (pd.Timestamp(s["last_observation"]) - pd.Timestamp(s["first_observation"])).days if s is not None else 0
         off = s is not None and pd.notna(s.get("out_of_market_30d_pct")) and s["out_of_market_30d_pct"] >= 100 * OFF_MARKET_SHARE
-        inactive = s is not None and ((int(s["bookings_detected"]) == 0 and days >= 21) or off)
+        dead = s is not None and int(s["bookings_detected"]) == 0 and days >= 21
+        inactive = dead or off
         z = zone_of[label]
         qs = [q for q in quotes.get(label, []) if not (len(zone_q.get(z, [])) >= 5 and (q > 3 * zmed[z] or q < zmed[z] / 3))]
         price = median(qs) if qs else None
         gross = price * occ * 30 / obs_n if price and obs_n >= 7 else None
         revs = [r for r in reviews if r["label"] == label]
         ratings = [float(r["rating"]) for r in revs if r.get("rating")]
-        per[label] = {"zone": z, "active": not inactive, "occupancy_30d_pct": _share(occ, obs_n),
+        per[label] = {"zone": z, "active": not inactive, "reviews_ok": not dead, "occupancy_30d_pct": _share(occ, obs_n),
                       "price_per_night": round(price) if price else None, "gross_month": round(gross) if gross else None,
                       "reviews_6m": len(revs), "rating_mean": round(mean(ratings), 2) if ratings else None,
                       "themes": _theme_shares([t for t in tags if t["label"] == label], len(tagged_keys.get(label, ())))}
@@ -227,9 +228,10 @@ def build_facts(today: date | None = None) -> dict:
                     "price_per_night": round(mean(vals("price_per_night"))) if vals("price_per_night") else None,
                     "occupancy_30d_pct": round(mean(vals("occupancy_30d_pct"))) if vals("occupancy_30d_pct") else None,
                     "reviews_6m": round(mean(vals("reviews_6m")), 1)}
-        zrev = [r for r in reviews if r["label"] in act]
+        rev_labs = [l for l in labs if per[l]["reviews_ok"]]  # off-market listings still describe the zone's guests
+        zrev = [r for r in reviews if r["label"] in rev_labs]
         known = [r for r in zrev if r["origin"] in ("bogota", "colombia", "exterior")]
-        ztags = [t for t in tags if t["label"] in act]
+        ztags = [t for t in tags if t["label"] in rev_labs]
         ntag = len({t["review_key"] for t in ztags})
         zones[z] = {
             "listings": len(labs), "active": len(act), "inactive": len(labs) - len(act),
@@ -253,7 +255,7 @@ def build_facts(today: date | None = None) -> dict:
             "themes": _theme_shares(ztags, ntag),
             "rating_mean": round(mean([float(r["rating"]) for r in zrev if r.get("rating")]), 2) if any(r.get("rating") for r in zrev) else None,
             "best": group(grossed[:k]), "worst": group(grossed[-k:]) if k else None,
-            "listing_voices": [{"pos": v.get("voice_pos"), "neg": v.get("voice_neg")} for l in act
+            "listing_voices": [{"pos": v.get("voice_pos"), "neg": v.get("voice_neg")} for l in rev_labs
                                for v in [load_insights().get("listings", {}).get(l, {})] if v],
         }
     return {"date": today.isoformat(), "listings": per, "zones": zones}
