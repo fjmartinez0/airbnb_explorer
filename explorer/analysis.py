@@ -5,7 +5,11 @@ For each listing, every observation is compared with the previous one:
 - release:     a night that went from unavailable to available
                (cancellation or the host unblocking it)
 Consecutive nights that change on the same day are grouped into one event
-(roughly one stay). Very long new blocks are flagged as probable host blocks.
+(roughly one stay).
+
+Long stays and host blocks look the same in the calendar. Nights taken in one go by a
+block of LONG_BLOCK_NIGHTS or more (or already blocked that long in the first capture)
+are "out of the short-stay market": they leave both sides of the occupancy ratio.
 """
 from __future__ import annotations
 
@@ -15,7 +19,9 @@ import pandas as pd
 
 from .config import ANALYSIS_DIR, CALENDAR_CSV, PRICES_CSV
 
-LONG_BLOCK_NIGHTS = 28
+LONG_BLOCK_NIGHTS = 14
+# A listing with this share of the last 30 nights out of the market is treated like an inactive one.
+OFF_MARKET_SHARE = 0.7
 # Advance notice: if on most days tonight (or tomorrow) flips from free to unavailable in that
 # same day's capture, the host requires booking ahead. Those nights are not bookings.
 NOTICE_SHARE = 0.6
@@ -78,7 +84,34 @@ def _group_runs(dates: list, kind: str, label: str, listing_id: str, prev_obs, o
     return events
 
 
-def analyze_listing(label: str, listing_id: str, g: pd.DataFrame) -> tuple[list[dict], dict]:
+def _nights(check_in, check_out) -> pd.DatetimeIndex:
+    return pd.date_range(pd.Timestamp(check_in), pd.Timestamp(check_out) - pd.Timedelta(days=1))
+
+
+def out_of_market(grid: pd.DataFrame, observations: list, events: list[dict], lag: pd.Timedelta) -> set:
+    """Nights of long stays or host blocks; marks short events that fall inside them as blocks too."""
+    out: set = set()
+    for e in events:
+        if e["type"] == "new_booking" and e["nights"] >= LONG_BLOCK_NIGHTS:
+            out |= set(_nights(e["check_in"], e["check_out"]))
+    first = observations[0]
+    col = grid[first]
+    run: list = []
+    for night in list(grid.index) + [None]:  # runs already unavailable in the first capture (past nights excluded)
+        if night is not None and night >= first + lag and col.get(night) == False and (not run or (night - run[-1]).days == 1):
+            run.append(night)
+            continue
+        if len(run) >= LONG_BLOCK_NIGHTS:
+            out |= set(run)
+        run = [night] if night is not None and night >= first + lag and col.get(night) == False else []
+    for e in events:  # a short re-block inside a long block is part of it
+        if e["type"] == "new_booking" and not e["probable_host_block"] and set(_nights(e["check_in"], e["check_out"])) <= out:
+            e["probable_host_block"] = True
+    return out
+
+
+def listing_grid(g: pd.DataFrame, label: str = "", listing_id: str = ""):
+    """Grid, observations, notice lag, events and out-of-market nights of one listing."""
     grid = g.pivot(index="date", columns="observed_date", values="available").sort_index(axis=1)
     observations = list(grid.columns)
     notice = notice_days(grid, observations)
@@ -91,6 +124,29 @@ def analyze_listing(label: str, listing_id: str, g: pd.DataFrame) -> tuple[list[
         released = grid.index[comparable & (before == False) & (after == True)]
         events += _group_runs(list(booked), "new_booking", label, listing_id, prev_obs, obs)
         events += _group_runs(list(released), "release", label, listing_id, prev_obs, obs)
+    out = out_of_market(grid, observations, events, lag)
+    return grid, observations, notice, lag, events, out
+
+
+def occupancy_between(grid, observations, lag, out, start, end) -> tuple[int, int, int]:
+    """(occupied, counted, out-of-market) nights in [start, end), each judged by the last capture before it."""
+    occupied = counted = n_out = 0
+    for night in pd.date_range(start, end - pd.Timedelta(days=1)):
+        if night not in grid.index:
+            continue
+        seen = [o for o in observations if o <= night - lag and pd.notna(grid.at[night, o])]
+        if not seen:
+            continue
+        if night in out:
+            n_out += 1
+            continue
+        counted += 1
+        occupied += bool(grid.at[night, seen[-1]] == False)
+    return occupied, counted, n_out
+
+
+def analyze_listing(label: str, listing_id: str, g: pd.DataFrame) -> tuple[list[dict], dict]:
+    grid, observations, notice, lag, events, out = listing_grid(g, label, listing_id)
 
     ev = pd.DataFrame(events)
     bookings = ev[(ev["type"] == "new_booking") & (~ev["probable_host_block"])] if len(ev) else ev
@@ -98,16 +154,8 @@ def analyze_listing(label: str, listing_id: str, g: pd.DataFrame) -> tuple[list[
     # Occupancy of the observed period: nights between the first and last capture,
     # judged by the last state seen before each night passed.
     first, last = observations[0], observations[-1]
-    period = pd.date_range(first, last - pd.Timedelta(days=1))
-    occupied = counted = 0
-    for night in period:
-        if night not in grid.index:
-            continue
-        # Judge each night by the last capture before its notice window.
-        seen = [o for o in observations if o <= night - lag and pd.notna(grid.at[night, o])]
-        if seen:
-            counted += 1
-            occupied += bool(grid.at[night, seen[-1]] == False)
+    occupied, counted, n_out = occupancy_between(grid, observations, lag, out, first, last)
+    _o30, c30, out30 = occupancy_between(grid, observations, lag, out, last - pd.Timedelta(days=30), last)
 
     # Nights 30-90 days out that never changed while blocked: likely host blocks.
     window = grid.loc[(grid.index >= first + pd.Timedelta(days=30)) & (grid.index < first + pd.Timedelta(days=90))]
@@ -130,6 +178,8 @@ def analyze_listing(label: str, listing_id: str, g: pd.DataFrame) -> tuple[list[
         "period_nights": counted,
         "period_occupancy_pct": round(100 * occupied / counted, 1) if counted else None,
         "notice_days": notice,
+        "nights_out_of_market": n_out,
+        "out_of_market_30d_pct": round(100 * out30 / (c30 + out30), 1) if c30 + out30 else None,
         "nights_30_90d_always_blocked": always_blocked,
         "nights_30_90d_total": int(len(window)),
     }

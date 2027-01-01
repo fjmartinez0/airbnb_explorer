@@ -146,25 +146,18 @@ def _share(k, n):
     return round(100 * k / n) if n else None
 
 
-def _occupancy_30(g, notice: int):
+def _occupancy_30(g):
+    """Occupied and counted nights of the last 30, without long stays or host blocks."""
     import pandas as pd
-    grid = g.pivot(index="date", columns="observed_date", values="available").sort_index(axis=1)
-    obs = list(grid.columns)
-    last, lag = obs[-1], pd.Timedelta(days=notice)
-    n = o = 0
-    for night in pd.date_range(last - pd.Timedelta(days=30), last - pd.Timedelta(days=1)):
-        if night not in grid.index:
-            continue
-        seen = [x for x in obs if x <= night - lag and pd.notna(grid.at[night, x])]
-        if seen:
-            n += 1
-            o += bool(grid.at[night, seen[-1]] == False)
+    from .analysis import listing_grid, occupancy_between
+    grid, obs, _notice, lag, _events, out = listing_grid(g)
+    o, n, _out = occupancy_between(grid, obs, lag, out, obs[-1] - pd.Timedelta(days=30), obs[-1])
     return o, n
 
 
 def build_facts(today: date | None = None) -> dict:
     import pandas as pd
-    from .analysis import load_calendar, run_analysis
+    from .analysis import OFF_MARKET_SHARE, load_calendar, run_analysis
 
     today = today or date.today()
     listings = load_listings()
@@ -194,10 +187,10 @@ def build_facts(today: date | None = None) -> dict:
     per: dict[str, dict] = {}
     for label, g in cal.groupby("label"):
         s = summary.loc[label] if label in summary.index else None
-        notice = int(s["notice_days"]) if s is not None and pd.notna(s.get("notice_days")) else 0
-        occ, obs_n = _occupancy_30(g, notice)
+        occ, obs_n = _occupancy_30(g)
         days = (pd.Timestamp(s["last_observation"]) - pd.Timestamp(s["first_observation"])).days if s is not None else 0
-        inactive = s is not None and int(s["bookings_detected"]) == 0 and days >= 21
+        off = s is not None and pd.notna(s.get("out_of_market_30d_pct")) and s["out_of_market_30d_pct"] >= 100 * OFF_MARKET_SHARE
+        inactive = s is not None and ((int(s["bookings_detected"]) == 0 and days >= 21) or off)
         z = zone_of[label]
         qs = [q for q in quotes.get(label, []) if not (len(zone_q.get(z, [])) >= 5 and (q > 3 * zmed[z] or q < zmed[z] / 3))]
         price = median(qs) if qs else None
