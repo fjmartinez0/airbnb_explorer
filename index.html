@@ -1,0 +1,1473 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Airbnb Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="data.js" onerror="window.AIRBNB_DATA = window.AIRBNB_DATA || null"></script>
+<style>
+/* Layout: Resumen (métricas por periodo, próximos 30 días por anuncio, tendencias, salud de la captura) y Detalle (ventana móvil: noches desde hoy × últimas capturas). */
+:root {
+  --bg: #F6F7F9; --surface: #FFFFFF; --line: #DDE1E8; --fg: #1B2230; --muted: #5D6677;
+  --free: #E9EDF2; --occ: #2F6DB0; --new: #E07B1A; --rel: #B0479A; --dot: #FFFFFF;
+  --miss: #EEF0F3; --misshatch: #D3D7DE; --accent: #2F6DB0;
+  --good: #2E8540; --warn: #B7791F; --bad: #C53030;
+  --z1: #2a78d6; --z2: #eb6834; --z3: #1baf7a; --z4: #eda100; --z5: #e87ba4; --z6: #008300;
+  --f-body: "Public Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171C; --surface: #1C2027; --line: #2E3440; --fg: #E6E9EE; --muted: #9AA3B2;
+    --free: #262B34; --occ: #4682C8; --new: #D27A2E; --rel: #B85AA6; --dot: #14171C;
+    --miss: #1A1D23; --misshatch: #2B3039; --accent: #6FA2DD;
+    --good: #48A860; --warn: #D69E2E; --bad: #E05252;
+    --z1: #3987e5; --z2: #d95926; --z3: #199e70; --z4: #c98500; --z5: #d55181; --z6: #008300;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14171C; --surface: #1C2027; --line: #2E3440; --fg: #E6E9EE; --muted: #9AA3B2;
+  --free: #262B34; --occ: #4682C8; --new: #D27A2E; --rel: #B85AA6; --dot: #14171C;
+  --miss: #1A1D23; --misshatch: #2B3039; --accent: #6FA2DD;
+  --good: #48A860; --warn: #D69E2E; --bad: #E05252;
+  --z1: #3987e5; --z2: #d95926; --z3: #199e70; --z4: #c98500; --z5: #d55181; --z6: #008300;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.5; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-inline: 16px; padding-block: 24px 48px; display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+h1 { font-size: 1.6rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--muted); margin: 4px 0 0; max-width: 62ch; font-size: 0.92rem; }
+.badge { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--new); color: var(--fg); }
+.badge.real { border-color: var(--occ); }
+.stamp { display: grid; gap: 1px; text-align: right; }
+.stamp .lab { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+.stamp .val { font-family: var(--f-mono); font-size: 0.9rem; }
+.stamp .st { font-family: var(--f-mono); font-size: 0.78rem; font-weight: 500; }
+@media (max-width: 600px) { .stamp { text-align: left; } }
+.st.g { color: var(--good); } .st.w { color: var(--warn); } .st.b { color: var(--bad); }
+
+.alert { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--bad); border-left-width: 4px; background: var(--surface); border-radius: 8px; padding: 12px 14px; }
+.alert.w { border-color: var(--warn); }
+.alert p { margin: 0; font-size: 0.9rem; }
+.ico { width: 20px; height: 20px; border-radius: 50%; background: var(--bad); color: var(--surface); font-weight: 700; display: grid; place-items: center; font-size: 0.8rem; flex: none; margin-top: 1px; }
+.alert.w .ico { background: var(--warn); }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tab { font: inherit; font-weight: 700; font-size: 0.95rem; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted); padding: 10px 14px 9px; cursor: pointer; white-space: nowrap; }
+.tab:hover { color: var(--fg); }
+.tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.tab:focus-visible, .seg button:focus-visible, select:focus-visible, tr.click:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.view { display: grid; gap: 18px; }
+
+.bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.bar .lbl { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: var(--surface); }
+.seg button { font: inherit; font-size: 0.85rem; border: 0; background: none; color: var(--muted); padding: 6px 12px; cursor: pointer; font-weight: 600; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+select { font: inherit; font-size: 0.92rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; max-width: 100%; }
+
+.zones { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.zone { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 8px; align-content: start; }
+.zone-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.zone-name { font-weight: 700; font-size: 1.02rem; display: inline-flex; gap: 8px; align-items: center; }
+.zone-name i, .zchip i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+.zone-n { font-family: var(--f-mono); font-size: 0.76rem; color: var(--muted); }
+.hero .val { font-family: var(--f-mono); font-size: 1.8rem; font-weight: 500; line-height: 1.2; display: block; font-variant-numeric: tabular-nums; }
+.hero .lab { font-size: 0.8rem; color: var(--muted); }
+dl.rows { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+dl.rows dt { color: var(--muted); font-size: 0.84rem; }
+dl.rows dd { margin: 0; font-family: var(--f-mono); font-size: 0.86rem; text-align: right; font-variant-numeric: tabular-nums; }
+
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.gridd { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .grid2, .gridd { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; display: grid; gap: 12px; align-content: start; }
+.panel h2 { font-size: 1rem; margin: 0; font-weight: 700; }
+.panel p.note { margin: 0; color: var(--muted); font-size: 0.85rem; max-width: 70ch; }
+.side { display: grid; gap: 18px; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.8rem; color: var(--muted); }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.sw { width: 13px; height: 13px; border-radius: 3px; display: inline-block; position: relative; }
+
+.scroll { overflow: auto; }
+.scroll.tall { max-height: 640px; }
+table.hm { border-collapse: separate; border-spacing: 2px; font-family: var(--f-mono); font-size: 0.68rem; }
+table.hm th { font-weight: 500; color: var(--muted); background: var(--surface); }
+table.hm thead th { position: sticky; top: 0; z-index: 2; text-align: center; padding: 2px 0; min-width: 16px; line-height: 1.15; }
+table.hm thead th.we { color: var(--fg); font-weight: 600; }
+table.hm thead th.missh { color: var(--bad); }
+table.hm tbody th { position: sticky; left: 0; z-index: 1; text-align: left; padding-right: 10px; white-space: nowrap; font-family: var(--f-body); font-size: 0.8rem; color: var(--fg); font-weight: 600; }
+table.hm tbody th.night { font-family: var(--f-mono); font-weight: 500; font-size: 0.7rem; text-align: right; color: var(--muted); }
+table.hm tbody th.night.we { color: var(--fg); font-weight: 600; }
+table.hm thead th.corner { left: 0; z-index: 3; text-align: right; padding-right: 8px; }
+table.hm tr.zrow th { padding-top: 8px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+table.hm tr.lrow th { cursor: pointer; }
+table.hm tr.lrow th:hover { color: var(--accent); }
+table.hm td.pct { font-family: var(--f-mono); font-size: 0.75rem; padding-left: 8px; color: var(--fg); text-align: right; white-space: nowrap; }
+td.c { width: 16px; height: 15px; border-radius: 3px; padding: 0; position: relative; }
+td.free { background: var(--free); } td.occ { background: var(--occ); } td.new { background: var(--new); } td.rel { background: var(--rel); }
+td.na { background: transparent; }
+td.new::after, .sw.new::after { content: ""; position: absolute; inset: 0; margin: auto; width: 5px; height: 5px; border-radius: 50%; background: var(--dot); }
+td.rel::after, .sw.rel::after { content: ""; position: absolute; inset: 3px 5px; border-left: 2px solid var(--dot); border-right: 2px solid var(--dot); }
+td.miss, .sw.miss { background: repeating-linear-gradient(135deg, var(--miss) 0 3px, var(--misshatch) 3px 5px); }
+td.c:hover { outline: 2px solid var(--fg); }
+td.ntc { background: var(--miss); }
+td.past { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+td.out, .sw.out { background: repeating-linear-gradient(135deg, var(--occ) 0 3px, var(--free) 3px 6px); }
+.nav { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; }
+.nav button { font: inherit; border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+.nav button:disabled { opacity: 0.35; cursor: default; }
+.nav span { font-family: var(--f-mono); min-width: 150px; text-align: center; }
+.zm-wrap { padding: 8px 12px 12px; }
+table.zm { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 560px; table-layout: fixed; }
+table.zm col.zm-c0 { width: 15em; }
+table.zm th, table.zm td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+table.zm thead th { vertical-align: bottom; font-weight: 700; font-size: 0.9rem; }
+table.zm .zm-n { display: block; font-family: var(--f-mono); font-size: 0.72rem; color: var(--muted); font-weight: 400; margin-top: 2px; }
+table.zm .zm-ind { text-align: left; font-weight: 500; font-size: 0.86rem; position: sticky; left: 0; background: var(--surface); white-space: normal; min-width: 11em; }
+table.zm .zm-ind span { display: block; font-size: 0.74rem; color: var(--muted); font-weight: 400; }
+table.zm td { font-family: var(--f-mono); font-size: 0.86rem; }
+table.zm tr.zm-big td { font-size: 1.25rem; font-weight: 500; }
+table.zm td.best { color: var(--good); font-weight: 600; }
+table.zm-mon td { text-align: center; }
+table.zm-mon td.part { outline: 1px dashed var(--muted); outline-offset: -3px; }
+table.zm-mon th.m { text-align: center; }
+table.zm-mon th:first-child { text-align: left; width: 180px; }
+table.zm tr.zm-grp { cursor: pointer; }
+table.zm tr.zm-grp .caret { display: inline-block; width: 1.1em; }
+table.zm .zm-gnote { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+table.zm td .stk { min-width: 0; }
+table.zm.zm-prof td { font-size: 0.82rem; }
+table.zm tr.zm-wrap-row td { white-space: normal; }
+table.zm.zm-lz td .chip { margin: 0 0 4px 4px; white-space: normal; text-align: center; line-height: 1.3; }
+table.zm.zm-lz td { overflow-wrap: anywhere; }
+table.zm tr.zm-h td { text-align: left; font-family: var(--f-body); font-size: 0.78rem; color: var(--muted); font-weight: 600; padding-top: 12px; border-bottom: 0; }
+table.zm tr.zm-s th.zm-ind { padding-left: 24px; font-weight: 400; }
+table.zm tr.zm-s th, table.zm tr.zm-s td { padding-top: 4px; padding-bottom: 4px; }
+table.zm tr.zm-muted th, table.zm tr.zm-muted td { color: var(--muted); }
+table.zm td.bold { font-weight: 700; color: var(--fg); }
+.zm-wrap h2 { margin: 6px 0 2px; }
+.zm-foot { border-top: 1px solid var(--line); margin-top: 4px; padding: 10px 4px 2px; font-size: 0.8rem; color: var(--muted); }
+.zm-foot ul { margin: 0; padding-left: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 5px 40px; }
+.zm-foot b { color: var(--fg); font-weight: 600; }
+.stk { display: flex; height: 20px; border-radius: 5px; overflow: hidden; background: var(--free); }
+.stk span { display: flex; align-items: center; justify-content: center; height: 100%; font-family: var(--f-mono); font-size: 0.7rem; font-weight: 500; color: #2A2F3A; white-space: nowrap; overflow: hidden; }
+.stk span + span { border-left: 1px solid rgba(255,255,255,.7); }
+i.lg { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 6px; vertical-align: -1px; }
+.lgi { white-space: nowrap; margin-right: 8px; }
+i.lg { margin-left: 0 !important; }
+.muted { color: var(--muted); }
+.prof { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 28px; }
+.prof-b { display: grid; gap: 5px; }
+.prof-t { font-weight: 600; font-size: 0.88rem; }
+.prof-r { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 8px; align-items: center; font-size: 0.82rem; }
+.prof-lg { font-size: 0.74rem; }
+.prof-txt { font-size: 0.84rem; gap: 6px; align-content: start; }
+.lz-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.lz-head .note { margin: 0; }
+.lz-bar { margin-top: 6px; }
+.chip { display: inline-block; font-family: var(--f-body); font-size: 0.74rem; padding: 2px 8px; border-radius: 10px; margin: 0 4px 4px 0; background: var(--free); color: var(--fg); white-space: nowrap; cursor: help; }
+.li { display: block; font-family: var(--f-body); line-height: 1.6; }
+.li.pos { color: var(--good); } .li.neg { color: var(--bad); }
+.box { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface); min-width: 0; }
+.box h4 { margin: 0 0 6px; font-size: 0.9rem; font-weight: 700; }
+.box ul { margin: 0; padding-left: 18px; } .box li { margin-bottom: 3px; font-size: 0.86rem; }
+.lz-read { margin-top: 10px; }
+.lz-grid, .la-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin: 12px 0; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; font-size: 0.86rem; }
+.kv > span:nth-child(odd) { color: var(--muted); }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 0.84rem; font-variant-numeric: tabular-nums; }
+table.cmp td, table.cmp th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; font-family: var(--f-mono); }
+table.cmp th { font-family: var(--f-body); color: var(--muted); font-weight: 600; } table.cmp td:first-child, table.cmp th:first-child { text-align: left; font-family: var(--f-body); }
+.ai-txt { margin: 8px 0 0; font-size: 0.86rem; }
+.quote { font-family: Georgia, "Times New Roman", serif; font-size: 0.95rem; line-height: 1.5; margin: 6px 0; }
+.pos-q { border-left: 3px solid var(--good); padding-left: 10px; } .neg-q { border-left: 3px solid var(--bad); padding-left: 10px; }
+.verdict { background: var(--bg); }
+.la-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .la-two .lab { font-size: 0.78rem; margin-bottom: 2px; }
+.itag { font-family: var(--f-body); font-size: 0.66rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
+table.zm tr.zm-grp td { text-align: left; font-family: var(--f-body); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; padding-top: 14px; border-bottom: 0; }
+table.hm thead th.colh { font-family: var(--f-body); font-size: 0.66rem; padding: 2px 4px; text-align: right; color: var(--muted); }
+table.hm td.pct.strong { font-weight: 600; }
+table.hm td.pct.calc { color: var(--muted); font-size: 0.7rem; }
+.calc-sub { display: block; font-size: 0.7rem; color: var(--muted); }
+.heros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.znote { font-size: 0.78rem; color: var(--warn); }
+
+.health { display: flex; gap: 3px; }
+.hd { width: 22px; height: 30px; border-radius: 4px; flex: none; display: grid; place-items: end center; font-family: var(--f-mono); font-size: 0.6rem; color: var(--surface); padding-bottom: 2px; }
+.hd.g { background: var(--good); } .hd.w { background: var(--warn); } .hd.b { background: var(--bad); } .hd.n { background: var(--miss); }
+.hl { display: flex; justify-content: space-between; font-family: var(--f-mono); font-size: 0.7rem; color: var(--muted); }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.kpi { background: var(--surface); padding: 12px 14px; display: grid; gap: 2px; }
+.kpi .lab { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+.kpi .val { font-family: var(--f-mono); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.kpi .hint { font-size: 0.76rem; color: var(--muted); }
+.listing-meta { font-family: var(--f-mono); font-size: 0.78rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+.listing-meta a { color: var(--accent); }
+
+svg text { fill: var(--muted); font-family: var(--f-mono); font-size: 11px; }
+svg .val { fill: var(--fg); font-weight: 500; }
+svg .lbl { fill: var(--fg); font-family: var(--f-body); font-weight: 600; font-size: 11px; }
+.bar-n { fill: var(--new); }
+.grid-line { stroke: var(--line); stroke-width: 1; }
+.cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+
+table.ev { width: 100%; border-collapse: collapse; font-size: 0.84rem; font-variant-numeric: tabular-nums; }
+table.ev th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); white-space: nowrap; }
+table.ev th.n, table.ev td.n { text-align: right; }
+table.ev td { padding: 7px 8px; border-bottom: 1px solid var(--line); font-family: var(--f-mono); font-size: 0.8rem; white-space: nowrap; }
+table.ev td.name { font-family: var(--f-body); font-weight: 600; font-size: 0.86rem; white-space: normal; }
+table.ev td.name .itag { display: inline-block; }
+#listingTable th { white-space: normal; vertical-align: bottom; }
+tr.click { cursor: pointer; }
+tr.click:hover td { background: var(--free); }
+.zchip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--f-body); font-size: 0.82rem; }
+.pill { font-family: var(--f-body); font-size: 0.72rem; font-weight: 600; padding: 2px 7px; border-radius: 10px; color: var(--fg); border: 1px solid; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.pill.new { border-color: var(--new); } .pill.rel { border-color: var(--rel); } .pill.blk { border-color: var(--muted); }
+.pill i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.lede { margin: 0; font-size: 1.1rem; max-width: 72ch; text-wrap: balance; }
+.field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); max-width: 100%; }
+.field select { min-width: 0; max-width: 100%; }
+.field input { font: inherit; font-family: var(--f-mono); font-size: 16px; width: 9.5em; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); text-align: right; }
+.field input.sm { width: 4.5em; }
+.field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.revwrap { padding-top: 22px; }
+.rev { position: relative; display: grid; gap: 3px; }
+.rrow { display: grid; grid-template-columns: 10em minmax(0, 1fr) 6.5em; gap: 10px; align-items: center; font-size: 0.82rem; }
+.rrow .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.rrow .tr { position: relative; height: 14px; }
+.rrow .fill { position: absolute; top: 0; bottom: 0; border-radius: 0 4px 4px 0; }
+.rrow .v { font-family: var(--f-mono); text-align: right; white-space: nowrap; }
+.rrow.below .fill { opacity: 0.45; } .rrow.below .v { color: var(--muted); }
+.zhead { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding-top: 8px; display: flex; gap: 6px; align-items: center; }
+.beline { position: absolute; top: -6px; bottom: -4px; width: 0; border-left: 2px dashed var(--bad); pointer-events: none; }
+.betag { position: absolute; top: -24px; transform: translateX(-50%); font-family: var(--f-mono); font-size: 0.72rem; color: var(--bad); white-space: nowrap; background: var(--surface); padding: 0 4px; }
+@media (max-width: 600px) { .rrow { grid-template-columns: 7.5em minmax(0, 1fr) 5.2em; font-size: 0.76rem; } }
+.rng { display: grid; gap: 10px; }
+.rgrow, .rscale { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 5.8em; gap: 10px; align-items: center; font-size: 0.82rem; }
+.rgrow .tr { position: relative; height: 22px; }
+.rgrow .axis { position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: var(--free); }
+.rgrow .iqr { position: absolute; top: 4px; height: 14px; border-radius: 4px; opacity: 0.35; }
+.rgrow .med { position: absolute; top: 0; height: 22px; width: 3px; border-radius: 2px; transform: translateX(-1px); }
+.rgrow .prem { font-family: var(--f-mono); text-align: right; white-space: nowrap; }
+.rscale { font-family: var(--f-mono); font-size: 0.7rem; color: var(--muted); }
+.rscale div:nth-child(2) { display: flex; justify-content: space-between; }
+@media (max-width: 600px) { .rgrow, .rscale { grid-template-columns: 6.5em minmax(0, 1fr) 4.6em; } }
+.med-l { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.wf { display: grid; gap: 4px; }
+.wrow { display: grid; grid-template-columns: 11em minmax(0, 1fr) 6.8em; gap: 10px; align-items: center; font-size: 0.84rem; }
+.wrow .tr { position: relative; height: 18px; }
+.wrow .b { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.wrow .v { font-family: var(--f-mono); text-align: right; white-space: nowrap; }
+.wrow.inc .b { background: var(--accent); } .wrow.cost .b { background: var(--muted); opacity: .45; } .wrow.sub .b { background: var(--accent); opacity: .6; } .wrow.net .b { background: var(--fg); }
+.wrow.sub, .wrow.net { font-weight: 700; border-top: 1px solid var(--line); padding-top: 4px; }
+.wrow.cost .v { color: var(--muted); }
+.wrow .zero { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1px solid var(--muted); }
+.wrow.neg .b { background: var(--bad); opacity: .8; } .wrow.neg .v { color: var(--bad); }
+@media (max-width: 600px) { .wrow { grid-template-columns: 8.2em minmax(0, 1fr) 5.6em; font-size: 0.78rem; } }
+.rkpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.rkpis .kpi .val.up { color: var(--good); } .rkpis .kpi .val.down { color: var(--bad); }
+#r-grid th, #r-grid td { padding: 7px 6px; } #r-grid th { letter-spacing: 0; }
+@media (max-width: 600px) { #r-grid th { text-transform: none; font-size: 0.75rem; } }
+td.best { font-weight: 700; } tr.trad td { color: var(--muted); }
+details summary { cursor: pointer; }
+.agrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 18px; }
+.agrid .field { justify-content: space-between; }
+.agrid .field > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.agrid input { width: 8.5em; }
+.empty { color: var(--muted); font-size: 0.9rem; margin: 0; }
+.tab { flex: none; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--fg); color: var(--bg); font-size: 0.8rem; line-height: 1.45; padding: 7px 10px; border-radius: 6px; max-width: 280px; }
+#tip .row { display: flex; align-items: center; gap: 6px; }
+#tip i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Airbnb Explorer</h1>
+      <p class="sub">Seguimiento diario del calendario de anuncios de Airbnb. El resumen compara zonas; el detalle muestra qué cambió, noche por noche, en un anuncio.</p>
+    </div>
+    <div class="stamp" id="stamp"></div>
+  </header>
+  <div id="alert" hidden></div>
+
+  <nav class="tabs" role="tablist" aria-label="Vistas">
+    <button class="tab" role="tab" type="button" id="tab-resumen" aria-selected="true">Resumen por zona</button>
+    <button class="tab" role="tab" type="button" id="tab-detalle" aria-selected="false" tabindex="-1">Detalle por anuncio</button>
+    <button class="tab" role="tab" type="button" id="tab-precios" aria-selected="false" tabindex="-1">Precios e ingresos</button>
+    <button class="tab" role="tab" type="button" id="tab-rent" aria-selected="false" tabindex="-1">Rentabilidad</button>
+  </nav>
+
+  <!-- ================= RESUMEN ================= -->
+  <section class="view" id="view-resumen">
+    <div class="bar">
+      <span class="lbl">Periodo de las métricas</span>
+      <div class="seg" id="period"><button type="button" data-v="7">7 días</button><button type="button" data-v="14">14 días</button><button type="button" data-v="30">30 días</button><button type="button" data-v="all">Todo</button></div>
+      <span class="badge" id="badge">Datos de ejemplo</span>
+    </div>
+    <section class="panel zm-wrap"><div class="scroll"><table class="zm" id="zones"></table></div><div class="zm-foot" id="zmNote"></div></section>
+    <section class="panel zm-wrap">
+      <div class="lz-head"><h2>Demanda por mes</h2><div class="seg" id="mInd"><button type="button" data-v="occ">Ocupación</button><button type="button" data-v="ppn">Precio/noche</button><button type="button" data-v="gross">Ingreso bruto/mes</button></div></div>
+      <div class="scroll"><table class="zm zm-mon" id="monthly"></table></div>
+      <div class="zm-foot" id="monNote"></div>
+    </section>
+    <section class="panel zm-wrap">
+      <h2>Perfil de reserva y del huésped</h2>
+      <div class="scroll"><table class="zm zm-prof" id="zprof"></table></div>
+      <div class="zm-foot" id="zprofNote"></div>
+    </section>
+    <section class="panel zm-wrap" id="lzPanel">
+      <div class="lz-head"><h2>Lectura de la zona</h2><span class="note" id="lzMeta"></span></div>
+      <div class="scroll"><table class="zm zm-lz" id="lzTable"></table></div>
+      <div class="bar lz-bar"><span class="lbl">Detalle de la zona</span><div class="seg" id="lzZone"></div></div>
+      <div id="lzBody"></div>
+      <div id="lzVerdict"></div>
+      <div class="zm-foot" id="lzNote"></div>
+    </section>
+    <p class="note" style="margin:0;color:var(--muted);font-size:0.85rem;max-width:80ch">Precio por noche: total que paga el huésped por una estadía de 2 noches a unos 14 días, dividido por las noches, con tarifas incluidas. El anfitrión recibe menos: Airbnb le descuenta su comisión.</p>
+
+    <section class="panel">
+      <h2>Próximos 30 días</h2>
+      <p class="note" id="hmSub"></p>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--free)"></i>Libre</span>
+        <span><i class="sw" style="background:var(--occ)"></i>No disponible</span>
+        <span><i class="sw new" style="background:var(--new)"></i>Reservada en los últimos 7 días</span>
+        <span><i class="sw" style="background:var(--miss)"></i>Aviso previo (no cuenta)</span>
+      </div>
+      <div class="scroll"><table class="hm" id="hm"></table></div>
+      <p class="note">Una fila por anuncio. Siempre son las 30 noches siguientes a la última captura: la ventana avanza sola. Toca un anuncio para ver su detalle.</p>
+      <p class="note"><b>Reserv. próx. 30 d</b>: de las próximas 30 noches, cuántas ya están reservadas o bloqueadas (mira hacia adelante). <b>Ocup.</b>: de las noches que ya pasaron en el periodo elegido (últimos 7, 14 o 30 días), cuántas quedaron no disponibles; es la ocupación. <b>Ingreso bruto últ. 30 d</b> = precio mediano de los últimos 30 días × noches ocupadas en las últimas 30 noches. Es lo que pagaron los huéspedes con tarifas, antes de la comisión de Airbnb y de cualquier gasto, y no cambia con el selector de periodo. Con "≈", al anuncio le faltan noches por observar (captura fallida, aviso previo o anuncio nuevo) y la cifra se lleva a 30 noches. Pasa el cursor sobre la cifra para ver el detalle. * = aviso previo corregido.</p>
+    </section>
+
+    <div class="grid2">
+      <section class="panel">
+        <h2>Noches no disponibles en los próximos 30 días</h2>
+        <div id="trend"></div>
+        <p class="note">Promedio por zona en cada captura del periodo. Es un techo: incluye bloqueos del anfitrión. Lo que importa es si sube o baja.</p>
+      </section>
+      <section class="panel">
+        <h2>¿Con cuánta anticipación reservan?</h2>
+        <div id="leadZones"></div>
+        <p class="note">Porcentaje de las reservas detectadas en el periodo, por días entre la reserva y la llegada.</p>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Anuncios</h2>
+      <div class="scroll" style="max-height:420px"><table class="ev" id="listingTable"></table></div>
+    </section>
+
+    <section class="panel">
+      <h2>Salud de la captura</h2>
+      <p class="note">Anuncios capturados con éxito cada día, últimos 30 días.</p>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--good)"></i>Todos ok</span>
+        <span><i class="sw" style="background:var(--warn)"></i>Algunos fallaron</span>
+        <span><i class="sw" style="background:var(--bad)"></i>Ninguno</span>
+      </div>
+      <div class="scroll"><div style="display:inline-grid;gap:4px"><div class="health" id="health"></div><div class="hl" id="healthLbl"></div></div></div>
+    </section>
+  </section>
+
+  <!-- ================= DETALLE ================= -->
+  <section class="view" id="view-detalle" hidden>
+    <div class="bar">
+      <label class="lbl" for="listing">Anuncio</label>
+      <select id="listing"></select>
+      <div class="listing-meta" id="meta"></div>
+    </div>
+    <div class="bar">
+      <span class="lbl">Noches hacia adelante</span>
+      <div class="seg" id="nights"><button type="button" data-v="30">30</button><button type="button" data-v="60">60</button></div>
+      <span class="lbl">Capturas</span>
+      <div class="seg" id="ncaps"><button type="button" data-v="7">7</button><button type="button" data-v="14">14</button><button type="button" data-v="30">30</button></div>
+      <span class="lbl">Noches</span>
+      <div class="nav"><button type="button" id="nPrev" aria-label="Noches anteriores">◀</button><span id="nRange"></span><button type="button" id="nNext" aria-label="Noches siguientes">▶</button><button type="button" id="nToday">Hoy</button></div>
+    </div>
+    <section class="kpis" id="kpis"></section>
+    <div class="gridd">
+      <section class="panel">
+        <h2 id="mxTitle">Noches desde hoy × últimas capturas</h2>
+        <div class="legend">
+          <span><i class="sw" style="background:var(--free)"></i>Libre</span>
+          <span><i class="sw" style="background:var(--occ)"></i>Ocupada (ya estaba)</span>
+          <span><i class="sw new" style="background:var(--new)"></i>Nueva reserva ese día</span>
+          <span><i class="sw rel" style="background:var(--rel)"></i>Liberada</span>
+          <span><i class="sw out"></i>Estancia larga o bloqueo</span>
+          <span><i class="sw miss"></i>Captura fallida</span>
+        </div>
+        <div class="scroll tall"><table class="hm" id="mx"></table></div>
+        <p class="note">Filas: las noches elegidas con ◀ ▶ (de la primera captura de la ventana hasta donde llega el calendario). Columnas: las últimas capturas. Lo que cambia de color de una columna a la siguiente es lo que pasó ese día; una celda vacía es una noche que ya había pasado en esa captura. Para el historial largo usa los indicadores del Resumen.</p>
+      </section>
+      <div class="side">
+        <section class="panel">
+          <h2>Anticipación de las reservas</h2>
+          <div id="hist"></div>
+          <p class="note" id="histNote"></p>
+        </section>
+        <section class="panel">
+          <h2>Precios cotizados</h2>
+          <p class="note" id="quoteNote"></p>
+          <div class="scroll" style="max-height:300px"><table class="ev" id="quotes"></table></div>
+        </section>
+        <section class="panel">
+          <h2>Eventos detectados</h2>
+          <div class="scroll" style="max-height:360px"><table class="ev" id="ev"></table></div>
+        </section>
+      </div>
+    </div>
+    <section class="panel">
+      <h2>Perfil</h2>
+      <p class="note" id="profNote"></p>
+      <div class="prof" id="prof"></div>
+    </section>
+    <section class="panel">
+      <div class="lz-head"><h2>Lectura del anuncio</h2><span class="note" id="laMeta"></span></div>
+      <div id="la"></div>
+    </section>
+  </section>
+
+  <!-- ================= PRECIOS E INGRESOS ================= -->
+  <section class="view" id="view-precios" hidden>
+    <p class="lede" id="p-lede"></p>
+    <div class="bar">
+      <span class="lbl">Periodo</span>
+      <div class="seg" id="p-period"><button type="button" data-v="7">7 días</button><button type="button" data-v="14">14 días</button><button type="button" data-v="30">30 días</button><button type="button" data-v="all">Todo</button></div>
+      <span class="lbl">Ingreso</span>
+      <div class="seg" id="p-basis"><button type="button" data-v="host">Anfitrión</button><button type="button" data-v="guest">Huésped</button></div>
+      <label class="field">Comisión Airbnb <input id="p-fee" class="sm" inputmode="decimal"> %</label>
+      <label class="field">Equilibrio $ <input id="p-be" inputmode="numeric"> /mes</label>
+    </div>
+    <section class="panel">
+      <h2>Ingreso mensual estimado por anuncio</h2>
+      <p class="note">Precio mediano por noche × ocupación del periodo × 30 noches. En modo "Anfitrión" se descuenta la comisión de Airbnb. La línea roja es el ingreso que necesitas para igualar el arriendo tradicional.</p>
+      <div class="revwrap"><div class="rev" id="p-rev"></div></div>
+    </section>
+    <div class="grid2">
+      <section class="panel">
+        <h2>Rango de precios por zona</h2>
+        <p class="note">Banda: del 25% al 75% de las cotizaciones; línea: mediana. A la derecha, cuánto más cuesta una estadía con viernes o sábado.</p>
+        <div class="rng" id="p-rng"></div>
+      </section>
+      <section class="panel">
+        <h2>Precio vs. ocupación</h2>
+        <p class="note">Un punto por anuncio. Muestra si los más baratos se llenan más, o si un precio alto también se ocupa.</p>
+        <div id="p-sc"></div>
+        <div class="legend" id="p-lg1"></div>
+      </section>
+    </div>
+    <section class="panel">
+      <h2>Precio mediano por zona, últimos 7 días móviles</h2>
+      <p class="note">Mediana de las cotizaciones de los 7 días anteriores a cada fecha, para mezclar estadías de fin de semana y entre semana. Cada cotización es para una estadía a unos 14 días, así que la línea anticipa los precios de dos semanas después.</p>
+      <div id="p-tr"></div>
+    </section>
+    <section class="panel">
+      <h2>Resumen por zona</h2>
+      <div class="scroll"><table class="ev" id="p-tbl"></table></div>
+      <p class="note">P25, mediana y P75 son los tres escenarios de precio (bajo, base y alto) para el modelo de rentabilidad. Precio = lo que paga el huésped, con tarifas incluidas.</p>
+    </section>
+  </section>
+
+  <!-- ================= RENTABILIDAD ================= -->
+  <section class="view" id="view-rent" hidden>
+    <p class="lede" id="r-lede"></p>
+    <div class="bar">
+      <label class="field">Zona de mercado <select id="r-mkt"></select></label>
+    </div>
+    <section class="panel">
+      <h2>Tu unidad</h2>
+      <div class="agrid" id="r-unit"></div>
+      <p class="note" id="r-unitnote">Escribe los datos de la unidad que quieres evaluar. Se guardan en este navegador. El canon tradicional cambia solo al elegir otra zona.</p>
+    </section>
+    <div class="bar">
+      <span class="lbl">Escenario</span>
+      <div class="seg" id="r-scen"><button type="button" data-v=".25">Bajo (P25)</button><button type="button" data-v=".5">Base (mediana)</button><button type="button" data-v=".75">Alto (P75)</button></div>
+      <span class="lbl">Gestión</span>
+      <div class="seg" id="r-mgmt"><button type="button" data-v="op">Operador</button><button type="button" data-v="self">Autogestión</button></div>
+    </div>
+    <div class="grid2">
+      <section class="panel">
+        <h2>Cascada mensual</h2>
+        <p class="note">Del ingreso que paga el huésped a la utilidad neta del propietario: primero los gastos de operación, después los del inmueble.</p>
+        <div class="wf" id="r-wf"></div>
+      </section>
+      <div class="side">
+        <section class="rkpis" id="r-kpi"></section>
+        <section class="panel">
+          <h2>Cap rate según escenario y gestión</h2>
+          <div class="scroll"><table class="ev" id="r-grid"></table></div>
+          <p class="note">Cap rate = utilidad neta anual ÷ inversión. En renta corta la inversión incluye la dotación; en arriendo tradicional, solo el precio.</p>
+        </section>
+      </div>
+    </div>
+    <section class="panel">
+      <h2>Cap rate de tu unidad si rindiera como cada anuncio</h2>
+      <p class="note" id="r-pernote"></p>
+      <div class="revwrap"><div class="rev" id="r-per"></div></div>
+    </section>
+    <details class="panel" id="r-assump">
+      <summary><b>Supuestos de operación</b> <span class="note" style="display:inline">· se pueden editar; los valores por defecto están en assumptions.json</span></summary>
+      <div class="agrid" id="r-agrid"></div>
+      <p class="note">No incluye financiación, impuesto de renta ni valorización. El ingreso de mercado es optimista: la ocupación cuenta como ocupadas las noches bloqueadas y el precio es el de lista.</p>
+    </details>
+  </section>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const DAY = 864e5;
+const toD = s => { const [y,m,d] = String(s).slice(0,10).split("-").map(Number); return Date.UTC(y, m-1, d); };
+const iso = t => new Date(t).toISOString().slice(0,10);
+const DOW1 = ["D","L","M","X","J","V","S"], DOW = ["dom","lun","mar","mié","jue","vie","sáb"];
+const MON = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+const dd = t => new Date(t).getUTCDate(), dw = t => new Date(t).getUTCDay();
+const fs = t => `${dd(t)} ${MON[new Date(t).getUTCMonth()]}`;
+const fl = t => `${DOW[dw(t)]} ${fs(t)}`;
+const flY = t => `${fl(t)} ${new Date(t).getUTCFullYear()}`;
+const isWE = t => dw(t) === 5 || dw(t) === 6;
+const med = a => { if (!a.length) return null; const s = [...a].sort((x,y)=>x-y), m = s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
+const mean = a => a.length ? a.reduce((x,y)=>x+y,0) / a.length : null;
+const pct = v => v == null ? "–" : `${Math.round(v)}%`;
+const cop = v => v == null ? "–" : "$" + Math.round(v).toLocaleString("es-CO");
+const copK = v => v == null ? "–" : `$${Math.round(v / 1000)}k`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $ = id => document.getElementById(id);
+// Estancia larga o bloqueo: un bloque de 14 noches o más tomado de una vez. Sale del mercado de renta corta.
+const LONG_BLOCK = 14, OFF_MARKET_SHARE = 0.7, NO_ZONE = "Sin zona";
+const LEAD_BINS = [["0–2",0,2],["3–6",3,6],["7–13",7,13],["14–29",14,29],["30+",30,1e9]];
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+/* ---------- Datos de ejemplo (solo si no hay data.js): 3 zonas, 30 capturas, dos días fallidos ---------- */
+function sampleData() {
+  const END = toD("2026-11-11"), N = 30, H = 365, caps = Array.from({length: N}, (_, i) => END - (N-1-i)*DAY);
+  const failAll = new Set([END - DAY, END]), partial = END - 14*DAY;
+  const rng = a => () => { a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+  const zones = [["Castellana","castellana",7,1.0],["Chapinero","chapinero",6,1.2],["Zona G","zonag",6,0.85]];
+  const leads = [0,0,1,1,2,3,4,5,6,8,10,13,17,24,35];
+  const listings = [];
+  zones.forEach(([zone, slug, n, dem0], zi) => { for (let i = 1; i <= n; i++) {
+    const r = rng(zi*100 + i*7 + 3), dem = dem0 * (0.75 + r()*0.5), av = new Map();
+    for (let k = 0; k < N + H + 10; k++) av.set(caps[0] + k*DAY, true);
+    const book = (f, m) => { for (let j=0;j<m;j++) if (!av.get(f+j*DAY)) return false; for (let j=0;j<m;j++) av.set(f+j*DAY,false); return true; };
+    for (let k = 0; k < 70; ) { if (r() < (k<14?0.28:k<30?0.16:0.07)*dem) { const m=1+Math.floor(r()*4); book(caps[0]+k*DAY,m); k+=m+1; } else k++; }
+    const observations = [];
+    caps.forEach((t, ci) => {
+      if (ci) { const tries = r() < 0.62/dem ? 0 : r() < 0.8 ? 1 : 2;
+        for (let q=0;q<tries;q++) for (let a=0;a<6;a++) if (book(t + leads[Math.floor(r()*leads.length)]*DAY, 1+Math.floor(r()*4))) break;
+        if (r() < 0.04) for (let o=5;o<25;o++) { const x=t+o*DAY; if (!av.get(x)&&!av.get(x+DAY)) { av.set(x,true); av.set(x+DAY,true); break; } } }
+      if (failAll.has(t) || (t === partial && i === 2 && zi < 2)) return;
+      let s = ""; for (let k = 0; k < H; k++) s += av.get(t + k*DAY) ? "1" : "0";
+      observations.push({observed_date: iso(t), observed_time: "07:00", start: iso(t), availability: s});
+    });
+    const base = {Castellana: 190000, Chapinero: 165000, "Zona G": 235000}[zone] * (0.8 + r()*0.45), quotes = [];
+    observations.forEach(o => { if (r() < 0.85) { const t = toD(o.observed_date), we = (Math.floor(t / DAY) % 2) === 0, ci = t + (12 + Math.floor(r()*8))*DAY;
+      quotes.push({observed_date: o.observed_date, check_in: iso(ci), nights: 2, weekend: we, per_night: Math.round(base * (we ? 1.12 : 1) * (0.94 + r()*0.12) / 100) * 100}); } });
+    listings.push({label: `${slug}-${i}`, listing_id: "", zone, host: "", observations, quotes});
+  }});
+  const runs = caps.map(t => ({date: iso(t), time: failAll.has(t) ? "07:04" : "07:00", ok: failAll.has(t) ? 19 - 19 : t === partial ? 17 : 19, total: 19}));
+  return {generated_at: null, runs, listings};
+}
+
+/* ---------- Preparación ---------- */
+let LIST = [], ZONES = [], CAPS = [], REF = 0, HEALTH = new Map(), LAST_RUN = null, IS_SAMPLE = true;
+function prepare(data) {
+  LIST = (data.listings || []).map(l => {
+    const obs = (l.observations || []).map(o => ({ t: toD(o.observed_date), time: o.observed_time || "", start: toD(o.start), s: o.availability || "" }))
+      .sort((a, b) => a.t - b.t);
+    if (!obs.length) return null;
+    const host = (l.host || "").trim();
+    const quotes = (l.quotes || []).map(q => ({ t: toD(q.observed_date), ci: toD(q.check_in), n: +q.nights || 2,
+      ppn: +q.per_night, we: q.weekend === true || q.weekend === "True" })).filter(q => q.ppn > 0).sort((a, b) => a.t - b.t);
+    return { label: l.label, id: l.listing_id || "", host, name: host ? `${l.label} · ${host}` : l.label,
+             zone: (l.zone || "").trim() || NO_ZONE, obs, quotes, guests: l.guests || null, themes: l.themes || null, rating: l.rating || null, ai: l.ai || null, byT: new Map(obs.map(o => [o.t, o])) };
+  }).filter(Boolean);
+  const runs = (data.runs || []).map(r => ({ t: toD(r.date), time: r.time || "", ok: +r.ok, total: +r.total }));
+  CAPS = [...new Set([...runs.map(r => r.t), ...LIST.flatMap(l => l.obs.map(o => o.t))])].sort((a, b) => a - b);
+  REF = CAPS[CAPS.length - 1];
+  HEALTH = new Map(CAPS.map(t => { const r = runs.find(x => x.t === t);
+    return [t, r || { t, time: "", ok: LIST.filter(l => l.byT.has(t)).length, total: LIST.length }]; }));
+  LAST_RUN = HEALTH.get(REF);
+  const names = [...new Set(LIST.map(l => l.zone))];
+  ZONES = names.map((name, i) => ({ name, color: `var(--z${(i % 6) + 1})`, listings: LIST.filter(l => l.zone === name) }));
+  LIST.forEach(l => { l.zoneObj = ZONES.find(z => z.name === l.zone); l.notice = noticeDays(l); l.events = events(l); l.last = l.obs[l.obs.length - 1];
+    l.days = Math.round((l.last.t - l.obs[0].t) / DAY);
+    l.out = outNights(l);
+    const o30 = occupancyN(l, REF - 30 * DAY); l.outPct = o30.n + o30.out ? 100 * o30.out / (o30.n + o30.out) : null;
+    l.offmkt = l.outPct != null && l.outPct >= 100 * OFF_MARKET_SHARE;
+    l.dead = l.days >= INACTIVE_DAYS && !l.events.some(e => e.type === "new" && !e.block);
+    l.inactive = l.dead || l.offmkt; });
+  // Precios atípicos: más de 3 veces o menos de un tercio de la mediana de su zona (p. ej. un precio mensual leído como precio por noche).
+  ZONES.forEach(z => { const all = z.listings.flatMap(l => l.quotes.map(q => q.ppn)), m = med(all);
+    z.listings.forEach(l => { l.quotes.forEach(q => q.out = m != null && all.length >= 5 && (q.ppn > 3 * m || q.ppn < m / 3)); l.outliers = l.quotes.filter(q => q.out).length; }); });
+}
+const at = (o, n) => { if (!o) return null; const c = o.s[(n - o.start) / DAY]; return c === "1" ? true : c === "0" ? false : null; };
+// Aviso previo: si casi todos los días la noche de hoy (o de mañana) pasa de libre a no disponible
+// en la captura del mismo día, el anfitrión exige reservar con anticipación. Esas noches no son reservas.
+const NOTICE_SHARE = 0.6, NOTICE_MIN_PAIRS = 5;
+// Inactivo: ninguna reserva detectada en todo su historial, con al menos 21 días observados.
+// Un anuncio con una sola reserva sigue activo; los de historia corta no se clasifican.
+const INACTIVE_DAYS = 21;
+const activeOf = ls => ls.filter(l => !l.inactive);
+// Reseñas y huéspedes: los anuncios fuera de mercado sí cuentan (un bloqueo no cambia lo que dice un huésped); los inactivos sin reservas no.
+const reviewsOf = ls => ls.filter(l => !l.dead);
+const inactiveTag = l => l.offmkt && !l.dead ? ` <span class="itag" title="${Math.round(l.outPct)}% de las últimas 30 noches en estancias largas o bloqueos: no entra en ocupación de activos, ingreso ni rentabilidad">fuera de mercado</span>`
+  : l.inactive ? ` <span class="itag" title="0 reservas en ${l.days} días observados: no entra en ocupación de activos, ingreso ni rentabilidad">inactivo</span>` : "";
+// Noches fuera del mercado de renta corta: las de bloques de LONG_BLOCK noches o más tomados de una vez, y las que ya estaban
+// bloqueadas así en la primera captura. Una reserva corta que cae entera dentro de esas noches es parte del bloque.
+function outNights(l) {
+  const out = new Set(), first = l.obs[0], K = (l.notice || 0) * DAY;
+  l.events.forEach(e => { if (e.block) for (let j = 0; j < e.nights; j++) out.add(e.arr + j * DAY); });
+  let run = [];
+  const close = () => { if (run.length >= LONG_BLOCK) run.forEach(n => out.add(n)); run = []; };
+  for (let k = 0; k < first.s.length; k++) { const n = first.start + k * DAY; if (n < first.t + K) continue;
+    if (first.s[k] === "0") run.push(n); else close(); }
+  close();
+  l.events.forEach(e => { if (e.type === "new" && !e.block) { let all = true; for (let j = 0; j < e.nights; j++) if (!out.has(e.arr + j * DAY)) { all = false; break; } if (all) e.block = true; } });
+  return out;
+}
+function noticeDays(l) {
+  let K = 0;
+  for (let k = 0; k < 3; k++) {
+    let n = 0, f = 0;
+    for (let i = 1; i < l.obs.length; i++) {
+      const a = l.obs[i-1], b = l.obs[i]; if (b.t - a.t !== DAY) continue;
+      const x = at(a, b.t + k*DAY), y = at(b, b.t + k*DAY); if (x == null || y == null) continue;
+      n++; if (x && !y) f++;
+    }
+    if (n >= NOTICE_MIN_PAIRS && f / n >= NOTICE_SHARE) K = k + 1; else break;
+  }
+  return K;
+}
+function events(l) {
+  const ev = [];
+  for (let i = 1; i < l.obs.length; i++) {
+    const prev = l.obs[i-1], cur = l.obs[i], booked = [], released = [];
+    for (let k = 0; k < cur.s.length; k++) {
+      const n = cur.start + k*DAY; if (n < cur.t + (l.notice || 0) * DAY) continue;
+      const a = at(prev, n), b = cur.s[k]; if (a == null || (b !== "0" && b !== "1")) continue;
+      if (a && b === "0") booked.push(n); else if (!a && b === "1") released.push(n);
+    }
+    [["new", booked], ["rel", released]].forEach(([type, ns]) => { let i0 = 0;
+      while (i0 < ns.length) { let j = i0; while (j+1 < ns.length && ns[j+1] - ns[j] === DAY) j++;
+        const nights = j - i0 + 1;
+        ev.push({ type, obs: cur.t, arr: ns[i0], nights, lead: Math.round((ns[i0] - cur.t) / DAY), block: type === "new" && nights >= LONG_BLOCK });
+        i0 = j + 1; } });
+  }
+  return ev;
+}
+const bookings = (l, from, to = Infinity) => l.events.filter(e => e.type === "new" && !e.block && e.obs > from && e.obs <= to);
+function blocked30(o, start, skip = 0, out = null) { let b = 0, n = 0; for (let k = skip; k < 30; k++) { if (out && out.has(start + k*DAY)) continue; const v = at(o, start + k*DAY); if (v != null) { n++; if (!v) b++; } } return n ? 100*b/n : null; }
+function occupancy(l, from) { const r = occupancyN(l, from); return r.n ? 100 * r.occ / r.n : null; }
+function occupancyN(l, from, to = Infinity) {
+  let n = 0, occ = 0, out = 0;
+  const K = (l.notice || 0) * DAY;
+  for (let t = Math.max(from, l.obs[0].t + K); t < Math.min(l.last.t, to); t += DAY) {
+    let seen = null; for (const o of l.obs) { if (o.t > t - K) break; const v = at(o, t); if (v != null) seen = v; }
+    if (seen == null) continue;
+    if (l.out && l.out.has(t)) { out++; continue; }
+    n++; if (!seen) occ++;
+  }
+  return { n, occ, out };
+}
+
+function priceStats(quotes) {
+  const all = quotes.map(q => q.ppn), we = quotes.filter(q => q.we).map(q => q.ppn), wd = quotes.filter(q => !q.we).map(q => q.ppn);
+  const mWe = med(we), mWd = med(wd);
+  return { n: all.length, med: med(all), we: mWe, wd: mWd, premium: mWe && mWd ? 100 * (mWe / mWd - 1) : null };
+}
+const quotesIn = (l, from, to = Infinity) => l.quotes.filter(q => !q.out && q.t > from && q.t <= to);
+const MIN_NIGHTS = 7; // noches observadas mínimas para usar la ocupación de un anuncio
+
+/* ---------- Encabezado y aviso ---------- */
+function renderStatus() {
+  const r = LAST_RUN, cls = r.ok === r.total ? "g" : r.ok ? "w" : "b";
+  const lastGood = Math.max(...LIST.map(l => l.last.t));
+  $("stamp").innerHTML = `<span class="lab">Última captura</span><span class="val">${flY(REF)}${r.time ? " · " + esc(r.time) : ""}</span>` +
+    `<span class="st ${cls}">${cls === "g" ? "✓" : "✕"} ${r.ok}/${r.total} anuncios${cls !== "g" ? ` · último dato bueno: ${fl(lastGood)}` : ""}</span>`;
+  if (cls === "g") { $("alert").hidden = true; return; }
+  let since = REF; for (let i = CAPS.length - 1; i >= 0; i--) { const h = HEALTH.get(CAPS[i]); if (h.ok < h.total) since = CAPS[i]; else break; }
+  $("alert").className = "alert " + (cls === "w" ? "w" : "");
+  $("alert").innerHTML = `<span class="ico" aria-hidden="true">!</span><p><b>${cls === "b" ? "La captura está fallando" : "Algunos anuncios fallaron"}${since < REF ? ` desde el ${fs(since)}` : ""}.</b> Última corrida: ${r.ok} de ${r.total} anuncios. ${cls === "b" ? `Lo que ves usa el último dato bueno (${fl(lastGood)}).` : "Los anuncios que fallaron usan su último dato bueno."}</p>`;
+  $("alert").hidden = false;
+}
+
+/* ---------- Resumen ---------- */
+let PERIOD = store.get("ae_period") || "14";
+const periodFrom = () => PERIOD === "all" ? CAPS[0] - DAY : REF - (+PERIOD)*DAY;
+const periodLabel = () => PERIOD === "all" ? "todo el historial" : `últimos ${PERIOD} días`;
+function zoneStats(z) {
+  const from = periodFrom(), days = Math.max(1, (REF - Math.max(from, CAPS[0])) / DAY), act = activeOf(z.listings);
+  const res = act.flatMap(l => bookings(l, from));
+  return { occ: mean(act.map(l => occupancy(l, from)).filter(v => v != null)),
+           occAll: mean(z.listings.map(l => occupancy(l, from)).filter(v => v != null)),
+           nAct: act.length, nIn: z.listings.length - act.length,
+           blk: mean(act.map(l => blocked30(l.last, REF, l.notice, l.out)).filter(v => v != null)),
+           perWeek: act.length ? res.length / act.length / days * 7 : null, res,
+           lead: med(res.map(e => e.lead)), short: res.length ? 100*res.filter(e => e.lead <= 14).length/res.length : null,
+           stay: med(res.map(e => e.nights)),
+           price: priceStats(act.flatMap(l => quotesIn(l, from))) };
+}
+/* ---------- Perfil de reserva y del huésped ---------- */
+// Paleta pastel; el texto dentro de las barras es oscuro en modo claro y oscuro.
+const PAL = {
+  days: [["Solo entre semana", "#D9D3F5"], ["Incluye fin de semana", "#CBEBDD"]],
+  dur: [["1 noche", "#FDE8DC"], ["2–3", "#FAD5BE"], ["4–6", "#F5C0A2"], ["7+", "#EEAD8C"]],
+  origin: [["Bogotá", "#DCEBFA"], ["Resto de Colombia", "#C3DDF6"], ["Exterior", "#A9CDF0"]],
+  lead: [["0–1 días", "#FBE3EC"], ["2–6", "#F6CBDC"], ["7–13", "#EFB3CB"], ["14+", "#E79DBA"]],
+  lang: [["Español", "#E3DEF7"], ["Inglés", "#D2ECE2"], ["Otro", "#F6E7C8"]],
+};
+const BOOK_DAYS = 90, MIN_ZONE = 15, MIN_LISTING = 5, MIN_CROSS = 10;
+// Porcentaje con su base en el tooltip; "–" si la muestra no alcanza.
+const share = (k, n, min = MIN_ZONE) => n >= min ? 100 * k / n : null;
+const pctN = (k, n, what, min = MIN_ZONE) => n >= min ? `<span title="${k} de ${n} ${what}">${Math.round(100 * k / n)}%</span>`
+  : `<span class="muted" title="Muestra insuficiente: ${n} ${what} (mínimo ${min})">–</span>`;
+// Negrita solo si el mayor se separa claramente del segundo: 8 puntos en porcentajes, 25% en medias.
+function clearMax(vals, kind) {
+  const v = vals.filter(x => x != null && isFinite(x)).sort((a, b) => b - a);
+  if (v.length < 2) return null;
+  const gap = kind === "rel" ? (v[1] > 0 ? v[0] / v[1] - 1 >= 0.25 : v[0] > 0) : v[0] - v[1] >= 8;
+  return gap ? v[0] : null;
+}
+function bookingProfile(ls) {
+  const from = REF - BOOK_DAYS * DAY, ev = ls.flatMap(l => l.events.filter(e => e.type === "new" && !e.block && e.obs > from));
+  const we = ev.filter(e => { for (let j = 0; j < e.nights; j++) if (isWE(e.arr + j * DAY)) return true; return false; }).length;
+  const cnt = f => ev.filter(f).length, last = ev.filter(e => e.lead <= 1), early = ev.filter(e => e.lead >= 2);
+  return { n: ev.length, days: [ev.length - we, we],
+           leadMean: mean(ev.map(e => e.lead)), leadMed: med(ev.map(e => e.lead)),
+           lead: [cnt(e => e.lead <= 1), cnt(e => e.lead >= 2 && e.lead <= 6), cnt(e => e.lead >= 7 && e.lead <= 13), cnt(e => e.lead >= 14)],
+           durMean: mean(ev.map(e => e.nights)),
+           dur: [cnt(e => e.nights === 1), cnt(e => e.nights >= 2 && e.nights <= 3), cnt(e => e.nights >= 4 && e.nights <= 6), cnt(e => e.nights >= 7)],
+           last: { n: last.length, one: last.filter(e => e.nights === 1).length },
+           early: { n: early.length, one: early.filter(e => e.nights === 1).length },
+           nights: ev.reduce((a, e) => a + e.nights, 0), oneNights: cnt(e => e.nights === 1) };
+}
+function guestProfile(ls) {
+  const g = { n: 0, origin: {}, country: {}, stay: {}, trip: {}, lang: {} };
+  ls.forEach(l => { const p = l.guests; if (!p) return; g.n += p.n;
+    ["origin", "country", "stay", "trip", "lang"].forEach(k => Object.entries(p[k] || {}).forEach(([a, b]) => g[k][a] = (g[k][a] || 0) + b)); });
+  g.known = ["bogota", "colombia", "exterior"].reduce((a, k) => a + (g.origin[k] || 0), 0);
+  return g;
+}
+const gParts = {
+  origin: g => ["bogota", "colombia", "exterior"].map(k => g.origin[k] || 0),
+  lang: g => ["es", "en", "otro"].map(k => g.lang[k] || 0),
+};
+// Barra apilada con el porcentaje dentro de cada tramo (si no cabe, queda en el tooltip).
+function stackBar(counts, pal, min, what) {
+  const n = counts.reduce((a, b) => a + b, 0);
+  if (n < min) return `<span class="muted" title="Muestra insuficiente: ${n} ${what} (mínimo ${min})">–</span>`;
+  return `<div class="stk">` + counts.map((v, i) => { const p = 100 * v / n; if (!v) return "";
+    return `<span style="width:${p}%;background:${pal[i][1]}" title="${pal[i][0]}: ${Math.round(p)}% (${v} de ${n})">${p >= 13 ? Math.round(p) + "%" : ""}</span>`; }).join("") + `</div>`;
+}
+const legend = pal => pal.map(([lab, col]) => `<span class="lgi"><i class="lg" style="background:${col}"></i>${lab}</span>`).join(" ");
+function topCountries(g, k) {
+  if (g.known < MIN_ZONE) return "–";
+  return Object.entries(g.country).sort((a, b) => b[1] - a[1]).slice(0, k).map(([c, v]) => `${esc(c)} ${Math.round(100 * v / g.known)}%`).join(" · ") || "–";
+}
+function tripText(g, min) {
+  if (g.n < min) return "–";
+  return ["ninos", "grupo", "mascota"].map(k => Math.round(100 * (g.trip[k] || 0) / g.n) + "%").join(" · ");
+}
+function renderProfile(l) {
+  const z = l.zoneObj, act = activeOf(z.listings), bl = bookingProfile([l]), bz = bookingProfile(act), gl = guestProfile([l]), gz = guestProfile(reviewsOf(z.listings));
+  $("profNote").textContent = `${bl.n} reservas detectadas en los últimos ${BOOK_DAYS} días · ${gl.n} reseñas de los últimos 6 meses. ` +
+    `Comparado con los anuncios activos de ${z.name} (${bz.n} reservas, ${gz.n} reseñas). Con menos de ${MIN_LISTING} en el anuncio o ${MIN_ZONE} en la zona no se muestra.`;
+  const block = (title, pal, a, b, what, note) => `<div class="prof-b"><div class="prof-t">${title}${note ? ` <span class="muted">· ${note}</span>` : ""}</div>
+    <div class="prof-r"><span>Anuncio</span>${stackBar(a, pal, MIN_LISTING, what)}</div>
+    <div class="prof-r"><span class="muted">Zona</span>${stackBar(b, pal, MIN_ZONE, what)}</div>
+    <div class="legend prof-lg">${legend(pal)}</div></div>`;
+  $("prof").innerHTML =
+    block("Días de la estancia", PAL.days, bl.days, bz.days, "reservas", "reservas detectadas") +
+    block("Duración de la estancia", PAL.dur, bl.dur, bz.dur, "reservas", "reservas detectadas, noches") +
+    block("Origen del huésped", PAL.origin, gParts.origin(gl), gParts.origin(gz), "reseñas con origen", "reseñas") +
+    block("Anticipación", PAL.lead, bl.lead, bz.lead, "reservas", "días entre la reserva y la llegada") +
+    block("Idioma de la reseña", PAL.lang, gParts.lang(gl), gParts.lang(gz), "reseñas", "") +
+    `<div class="prof-b prof-txt"><div><span class="muted">Principales países (anuncio):</span> ${gl.known >= MIN_LISTING ? Object.entries(gl.country).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => `${esc(c)} ${Math.round(100 * v / gl.known)}%`).join(", ") || "–" : "–"}</div>
+     <div><span class="muted">De las reservas de último minuto (0–1 días), de 1 noche:</span> anuncio ${bl.last.n >= MIN_LISTING ? Math.round(100 * bl.last.one / bl.last.n) + "%" : "–"} · zona ${bz.last.n >= MIN_CROSS ? Math.round(100 * bz.last.one / bz.last.n) + "%" : "–"}</div>
+     <div><span class="muted">Tipo de viaje, % de reseñas (con niños · grupo · mascota):</span> anuncio ${tripText(gl, MIN_LISTING)} · zona ${tripText(gz, MIN_ZONE)}</div>
+     <div class="muted">Cada reseña trae un solo dato destacado: la duración o el tipo de viaje. Por eso el tipo de viaje es un mínimo.</div></div>`;
+}
+/* ---------- Lectura de la zona y del anuncio ---------- */
+let AI = {};
+const dec1g = v => v == null || !isFinite(v) ? "–" : v.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const TH = k => (AI.themes || {})[k] || k;
+// Etiquetas de segmento por reglas: [etiqueta, regla en palabras, condición]
+function segTags(bp, gp, min) {
+  const out = [], sh = (k, n) => n >= min ? 100 * k / n : null, add = (lab, rule, ok) => { if (ok) out.push([lab, rule]); };
+  const wd = sh(bp.days[0], bp.n), last = sh(bp.lead[0], bp.n), one = sh(bp.dur[0], bp.n), long = sh(bp.dur[3], bp.n), wk = sh(bp.days[1], bp.n);
+  add("Negocios entre semana", "55% o más de las reservas solo entre semana", wd >= 55);
+  add("Último minuto", "40% o más reservado con 0–1 días", last >= 40);
+  add("Escapada de 1 noche", "35% o más de reservas de 1 noche", one >= 35);
+  add("Planea con tiempo", "anticipación mediana de 5 días o más", bp.n >= min && bp.leadMed >= 5);
+  add("Estancias largas", "duración media de 4 noches o más, o 15% o más de 7+ noches", bp.n >= min && (bp.durMean >= 4 || long >= 15));
+  add("Fin de semana", "55% o más incluye viernes o sábado", wk >= 55);
+  const ext = sh(gp.origin.exterior || 0, gp.known), col = sh(gp.origin.colombia || 0, gp.known);
+  add("Internacional", "60% o más de huéspedes del exterior", ext >= 60);
+  add("Nacional", "40% o más del resto de Colombia", col >= 40);
+  add("Familias o grupos", "20% o más de reseñas con niños o en grupo", gp.n >= min && 100 * ((gp.trip.ninos || 0) + (gp.trip.grupo || 0)) / gp.n >= 20);
+  add("Con mascota", "10% o más de reseñas con mascota", gp.n >= min && 100 * (gp.trip.mascota || 0) / gp.n >= 10);
+  return out;
+}
+const chips = tags => tags.length ? tags.map(([l, r]) => `<span class="chip" title="${esc(r)}">${esc(l)}</span>`).join("") : `<span class="muted">Sin un perfil marcado</span>`;
+function themesAgg(ls) {
+  const a = { n: 0, pos: {}, neg: {}, n4: 0, pos4: {}, neg4: {}, n8: 0, pos8: {}, neg8: {}, rt: {}, rsum: 0, rn: 0 };
+  ls.forEach(l => { const t = l.themes; if (l.rating) { a.rsum += l.rating[0]; a.rn += l.rating[1]; } if (!t) return;
+    ["n", "n4", "n8"].forEach(k => a[k] += t[k] || 0);
+    ["pos", "neg", "pos4", "neg4", "pos8", "neg8"].forEach(k => Object.entries(t[k] || {}).forEach(([th, c]) => a[k][th] = (a[k][th] || 0) + c));
+    Object.entries(t.rt || {}).forEach(([k, [s, n]]) => { const x = a.rt[k] || (a.rt[k] = [0, 0]); x[0] += s; x[1] += n; }); });
+  return a;
+}
+const topThemes = (a, tone, k = 3) => Object.entries(a[tone]).sort((x, y) => y[1] - x[1]).slice(0, k).map(([th, c]) => [th, 100 * c / a.n]);
+const themeLines = (a, tone, min) => a.n < min ? `<span class="muted" title="${a.n} reseñas analizadas (mínimo ${min})">–</span>`
+  : (topThemes(a, tone).map(([th, s]) => `<span class="li ${tone}">${esc(TH(th))} ${Math.round(s)}%</span>`).join("") || `<span class="muted">Nada que se repita</span>`);
+function playbook(z, cols) {
+  const c = cols.find(x => x.z === z), mr = monthRows().filter(r => r.l.zone === z.name && r.ppn != null);
+  const strong = mr.filter(r => r.occ >= 0.7), base = strong.length >= 2 ? strong : mr, ps = base.map(r => r.ppn);
+  const price = ps.length >= 2 ? `${kShort(qt(ps, .25))}–${kShort(qt(ps, .75))} por noche <span class="muted">(${strong.length >= 2 ? "activos con 70% o más de ocupación" : "todos los activos"})</span>` : "–";
+  const bp = c.bp, s = bp.n >= MIN_ZONE ? 100 * bp.oneNights / bp.nights : null;
+  const minN = s == null ? "–" : s < 10 ? `2 noches: se pierde el ${Math.round(s)}% de las noches y se ahorran limpiezas`
+    : s < 20 ? `2 noches con cuidado: se perdería el ${Math.round(s)}% de las noches` : `1 noche: un mínimo de 2 perdería el ${Math.round(s)}% de las noches`;
+  const a = themesAgg(reviewsOf(z.listings)), pos = a.n >= MIN_ZONE ? topThemes(a, "pos").map(([th]) => TH(th)).join(", ") : "–";
+  const neg = a.n >= MIN_ZONE ? topThemes(a, "neg", 1)[0] : null, tags = segTags(c.bp, c.gp, MIN_ZONE).map(x => x[0]);
+  return `<div class="box"><h4>Si operaras una unidad aquí</h4><div class="kv">
+    <span>Público</span><span>${tags.length ? esc(tags.join(", ")) : "–"}</span><span>Precio</span><span>${price}</span>
+    <span>Mínimo de noches</span><span>${minN}</span><span>Imprescindible</span><span>${esc(pos)}</span>
+    <span>Riesgo principal</span><span>${neg ? `${esc(TH(neg[0]))} (${Math.round(neg[1])}% de las reseñas)` : "–"}</span></div></div>`;
+}
+function bestWorst(z) {
+  const mr = monthRows().filter(r => r.l.zone === z.name && r.guest != null).sort((a, b) => b.guest - a.guest);
+  const k = mr.length >= 6 ? 3 : mr.length >= 4 ? 2 : 0, txt = ((AI.zones || {})[z.name] || {}).best_vs_worst;
+  if (!k) return `<div class="box"><h4>Qué hacen distinto los mejores</h4><p class="muted">Se necesitan al menos 4 anuncios activos con ingreso estimado.</p></div>`;
+  const g = rs => ({ gross: mean(rs.map(r => r.guest)), ppn: mean(rs.map(r => r.ppn)), occ: mean(rs.map(r => r.occ)),
+    rev: mean(rs.map(r => (r.l.guests || {}).n || 0)), rate: (x => x.length ? mean(x) : null)(rs.filter(r => r.l.rating && r.l.rating[1]).map(r => r.l.rating[0] / r.l.rating[1])) });
+  const b = g(mr.slice(0, k)), w = g(mr.slice(-k));
+  const row = (lab, f) => `<tr><td>${lab}</td><td>${f(b)}</td><td>${f(w)}</td></tr>`;
+  return `<div class="box"><h4>Qué hacen distinto los mejores</h4><table class="cmp"><tr><th></th><th>Mejores ${k}</th><th>Peores ${k}</th></tr>
+    ${row("Ingreso bruto/mes", x => mill(x.gross))}${row("Precio por noche", x => kShort(x.ppn))}${row("Ocupación, últ. 30 d", x => Math.round(x.occ * 100) + "%")}
+    ${row("Reseñas, 6 meses", x => dec1g(x.rev))}${b.rate != null || w.rate != null ? row("Calificación media", x => x.rate == null ? "–" : dec1g(x.rate)) : ""}</table>
+    ${txt ? `<p class="ai-txt">${esc(txt)}</p>` : ""}</div>`;
+}
+function changes(z) {
+  const a = themesAgg(reviewsOf(z.listings)), items = [];
+  if (a.n4 >= 10 && a.n8 >= 10) ["neg", "pos"].forEach(tone => {
+    new Set([...Object.keys(a[tone + "4"]), ...Object.keys(a[tone + "8"])]).forEach(th => {
+      const s4 = 100 * (a[tone + "4"][th] || 0) / a.n4, s8 = 100 * (a[tone + "8"][th] || 0) / a.n8;
+      if (Math.abs(s4 - s8) >= 8) items.push([Math.abs(s4 - s8), `<span class="${(tone === "neg") === (s4 > s8) ? "neg" : "pos"}">${s4 > s8 ? "▲" : "▼"} ${tone === "neg" ? "Quejas" : "Elogios"} por ${esc(TH(th).toLowerCase())}:</span> de ${Math.round(s8)}% a ${Math.round(s4)}% de las reseñas`]); }); });
+  const q4 = [], q8 = []; z.listings.filter(l => !l.inactive).forEach(l => l.quotes.forEach(q => { if (q.out) return; if (q.t > REF - 28 * DAY) q4.push(q.ppn); else if (q.t > REF - 56 * DAY) q8.push(q.ppn); }));
+  if (q4.length >= 10 && q8.length >= 10) { const d = 100 * (med(q4) / med(q8) - 1); if (Math.abs(d) >= 5) items.push([Math.abs(d), `${d > 0 ? "▲" : "▼"} Precio mediano: ${d > 0 ? "+" : "−"}${Math.abs(Math.round(d))}% frente a las 4 semanas anteriores`]); }
+  const body = items.length ? `<ul>${items.sort((x, y) => y[0] - x[0]).slice(0, 4).map(x => `<li>${x[1]}</li>`).join("")}</ul>`
+    : `<p class="muted">${a.n8 < 10 ? "Todavía no hay 8 semanas de reseñas analizadas para comparar." : "Sin cambios fuera del margen de error."}</p>`;
+  return `<div class="box"><h4>Qué cambió en las últimas 4 semanas</h4>${body}</div>`;
+}
+function ratingDrivers(z) {
+  const a = themesAgg(reviewsOf(z.listings));
+  if (!a.rn) return `<div class="box"><h4>Qué mueve la calificación</h4><p class="muted">Airbnb no envía la calificación de cada reseña, o todavía no hay reseñas con calificación.</p></div>`;
+  const avg = a.rsum / a.rn, rows = Object.entries(a.rt).filter(([, [, n]]) => n >= 5).map(([k, [s, n]]) => { const [tone, th] = k.split(":"); return { tone, th, m: s / n, d: s / n - avg, n }; });
+  const neg = rows.filter(r => r.tone === "neg").sort((x, y) => x.d - y.d).slice(0, 2), pos = rows.filter(r => r.tone === "pos").sort((x, y) => y.d - x.d).slice(0, 1);
+  const li = [...neg, ...pos].map(r => `<li>Cuando mencionan <b>${esc(TH(r.th).toLowerCase())}</b> en ${r.tone === "neg" ? "negativo" : "positivo"}, la calificación media es ${dec1g(r.m)} (${r.n} reseñas)</li>`).join("");
+  return `<div class="box"><h4>Qué mueve la calificación</h4><p class="muted" style="margin:0 0 4px">Media de la zona: ${dec1g(avg)} en ${a.rn} reseñas</p>${li ? `<ul>${li}</ul>` : `<p class="muted">Todavía no hay temas con 5 reseñas calificadas o más.</p>`}</div>`;
+}
+let LZ_ZONE = store.get("ae_lz_zone");
+function renderLectura() {
+  AI = window.AIRBNB_DATA && window.AIRBNB_DATA.ai || {};
+  const cols = ZONES.map(z => ({ z, bp: bookingProfile(activeOf(z.listings)), gp: guestProfile(reviewsOf(z.listings)), a: themesAgg(reviewsOf(z.listings)) }));
+  $("lzMeta").textContent = AI.updated ? `Análisis con Claude del ${fl(toD(AI.updated))} · se actualiza cada sábado` : "El análisis con Claude aparece después del primer sábado con la IA activada";
+  const head = `<colgroup><col class="zm-c0">${cols.map(() => "<col>").join("")}</colgroup><thead><tr><th class="zm-ind"></th>${cols.map(c => `<th><span class="zchip"><i style="background:${c.z.color}"></i>${esc(c.z.name)}</span></th>`).join("")}</tr></thead>`;
+  $("lzTable").innerHTML = head + `<tbody>
+    <tr class="zm-h"><td colspan="${cols.length + 1}">Segmento · reglas sobre los indicadores de arriba</td></tr>
+    <tr class="zm-wrap-row"><th class="zm-ind">Perfil<span>pasa el cursor por una etiqueta para ver su regla</span></th>${cols.map(c => `<td>${chips(segTags(c.bp, c.gp, MIN_ZONE))}</td>`).join("")}</tr>
+    <tr class="zm-h"><td colspan="${cols.length + 1}">Lo que dicen los huéspedes · % de reseñas analizadas que mencionan el tema</td></tr>
+    <tr class="zm-wrap-row"><th class="zm-ind">Lo positivo</th>${cols.map(c => `<td>${themeLines(c.a, "pos", MIN_ZONE)}</td>`).join("")}</tr>
+    <tr class="zm-wrap-row"><th class="zm-ind">Lo negativo</th>${cols.map(c => `<td>${themeLines(c.a, "neg", MIN_ZONE)}</td>`).join("")}</tr>
+    <tr class="zm-muted"><th class="zm-ind">Reseñas analizadas</th>${cols.map(c => `<td>${c.a.n || "–"}</td>`).join("")}</tr></tbody>`;
+  if (!ZONES.some(z => z.name === LZ_ZONE)) LZ_ZONE = ZONES[0] && ZONES[0].name;
+  $("lzZone").innerHTML = ZONES.map(z => `<button type="button" data-v="${esc(z.name)}" aria-pressed="${z.name === LZ_ZONE}">${esc(z.name)}</button>`).join("");
+  $("lzZone").onclick = e => { const b = e.target.closest("button"); if (!b) return; LZ_ZONE = b.dataset.v; store.set("ae_lz_zone", LZ_ZONE); renderLectura(); };
+  const z = ZONES.find(x => x.name === LZ_ZONE); if (!z) return;
+  const zi = (AI.zones || {})[z.name] || {};
+  $("lzBody").innerHTML = `
+    <div class="box lz-read"><h4><span class="zchip"><i style="background:${z.color}"></i>${esc(z.name)}</span> · lectura</h4>${zi.reading && zi.reading.length ? `<ul>${zi.reading.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : `<p class="muted">Sin lectura todavía: la escribe Claude el sábado.</p>`}</div>
+    <div class="lz-grid">${playbook(z, cols)}${bestWorst(z)}${changes(z)}${ratingDrivers(z)}</div>
+    <div class="box"><h4>Voz del huésped <span class="muted">· paráfrasis, sin nombres</span></h4>${zi.voice_pos || zi.voice_neg ? `${zi.voice_pos ? `<p class="quote pos-q">“${esc(zi.voice_pos)}”</p>` : ""}${zi.voice_neg ? `<p class="quote neg-q">“${esc(zi.voice_neg)}”</p>` : ""}` : `<p class="muted">Aparece después del primer análisis del sábado.</p>`}</div>`;
+  const v = AI.verdict || {};
+  $("lzVerdict").innerHTML = Object.keys(v).length ? `<div class="box verdict"><h4>Veredicto entre zonas</h4><div class="kv">
+    <span>Más ingreso</span><span>${esc(v.mas_ingreso || "–")}</span><span>Más estable</span><span>${esc(v.mas_estable || "–")}</span>
+    <span>Más riesgo de reseñas</span><span>${esc(v.mas_riesgo_resenas || "–")}</span><span>Mínimo de 2 noches</span><span>${esc(v.minimo_2_noches || "–")}</span></div></div>` : "";
+  $("lzNote").innerHTML = "<ul>" + [
+    "<b>Segmento:</b> reglas fijas sobre los indicadores, con anuncios activos; se actualiza cada día.",
+    "<b>Temas:</b> Claude clasifica cada reseña en una lista fija de temas, positivos o negativos; el % es sobre las reseñas analizadas de los últimos 6 meses.",
+    `<b>Si operaras aquí:</b> precio, mínimo de noches, imprescindible y riesgo salen de los datos; no los inventa la IA.`,
+    "<b>Cambios:</b> solo si superan 8 puntos (temas) o 5% (precio), con 10 reseñas o cotizaciones o más en cada periodo.",
+    "<b>Lectura, voz y veredicto:</b> los escribe Claude cada sábado con tu suscripción. La voz del huésped es una paráfrasis; el texto de las reseñas se borra después de analizarlo.",
+    `<b>"–":</b> menos de ${MIN_ZONE} reseñas analizadas en la zona.`,
+  ].map(s => `<li>${s}</li>`).join("") + "</ul>";
+}
+function renderListingReading(l) {
+  AI = window.AIRBNB_DATA && window.AIRBNB_DATA.ai || {};
+  const z = l.zoneObj, act = activeOf(z.listings), a = themesAgg([l]), za = themesAgg(reviewsOf(z.listings)), ai = l.ai || {};
+  const mr = monthRows(), me = mr.find(r => r.l === l), zr = mr.filter(r => r.l.zone === z.name);
+  $("laMeta").textContent = ai.date ? `Claude · ${fl(toD(ai.date))}` : "";
+  const cmpRow = (lab, mine, zone, fmt) => `<span>${lab}</span><span>${mine == null ? "–" : fmt(mine)} <span class="muted">· zona ${zone == null ? "–" : fmt(zone)}</span></span>`;
+  const zp = zr.map(r => r.ppn).filter(v => v != null), zo = zr.map(r => r.occ).filter(v => v != null), zg = zr.map(r => r.guest).filter(v => v != null);
+  const lines = (tone) => a.n < MIN_LISTING ? `<span class="muted">Pocas reseñas analizadas (${a.n})</span>`
+    : (topThemes(a, tone).map(([th, s]) => `<span class="li ${tone}">${esc(TH(th))} ${Math.round(s)}%${za.n >= MIN_ZONE ? ` <span class="muted">· zona ${Math.round(100 * (za[tone][th] || 0) / za.n)}%</span>` : ""}</span>`).join("") || `<span class="muted">Nada que se repita</span>`);
+  $("la").innerHTML = `<div class="la-grid">
+    <div class="box"><h4>Perfil</h4>${l.inactive ? `<p class="muted">${l.offmkt && !l.dead ? "Fuera de mercado" : "Inactivo"}: no entra en los cálculos de la zona.</p>` : chips(segTags(bookingProfile([l]), guestProfile([l]), MIN_LISTING))}
+      <div class="kv" style="margin-top:8px">${cmpRow("Precio por noche", me && me.ppn, zp.length ? med(zp) : null, kShort)}${cmpRow("Ocupación, últ. 30 d", me && me.occ, zo.length ? mean(zo) : null, v => Math.round(v * 100) + "%")}
+      ${cmpRow("Ingreso bruto/mes", me && me.guest, zg.length ? med(zg) : null, mill)}${cmpRow("Calificación", l.rating && l.rating[1] ? l.rating[0] / l.rating[1] : null, za.rn ? za.rsum / za.rn : null, dec1g)}</div></div>
+    <div class="box"><h4>Lo que dicen los huéspedes <span class="muted">· ${a.n} reseñas analizadas</span></h4>
+      <div class="la-two"><div><div class="muted lab">Lo positivo</div>${lines("pos")}</div><div><div class="muted lab">Lo negativo</div>${lines("neg")}</div></div></div>
+    <div class="box"><h4>Lectura</h4>${ai.summary && ai.summary.length ? `<ul>${ai.summary.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : `<p class="muted">Sin análisis todavía: Claude lo escribe el sábado si hay reseñas nuevas.</p>`}
+      ${ai.voice_pos ? `<p class="quote pos-q">“${esc(ai.voice_pos)}”</p>` : ""}${ai.voice_neg ? `<p class="quote neg-q">“${esc(ai.voice_neg)}”</p>` : ""}</div></div>`;
+}
+function renderZones() {
+  const pr = monthRows(), from = periodFrom();
+  const cols = ZONES.map(z => { const s = zoneStats(z); z.stats = s;
+    const rows = pr.filter(r => r.l.zone === z.name && r.guest != null), g = rows.map(r => r.guest);
+    return { z, s, g, op: rows.map(r => pnl(r.guest, r.occ, MGMT).operating),
+             nt: z.listings.filter(l => l.notice).length, bp: bookingProfile(activeOf(z.listings)), gp: guestProfile(reviewsOf(z.listings)) }; });
+  const dec1 = v => v.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const range = a => a.length ? `${dec1(qt(a, .25) / 1e6)} – ${dec1(qt(a, .75) / 1e6)} M` : "–";
+  const sign = v => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)) + "%";
+  // [etiqueta, detalle, valor numérico (para resaltar el mayor), texto, grande, resaltar]
+  const R = [
+    ["g", "Ocupación e ingreso"],
+    ["Ocupación, activos", periodLabel(), c => c.s.occ, c => pct(c.s.occ), true, true],
+    ["Ocupación, todos", "incluye inactivos", null, c => pct(c.s.occAll)],
+    ["Ingreso bruto/mes", "mediana por anuncio, últ. 30 d", c => qt(c.g, .5), c => mill(qt(c.g, .5)), true, true],
+    ["Rango P25–P75", "ingreso bruto", null, c => range(c.g)],
+    ["Utilidad operativa/mes", "mediana por anuncio, últ. 30 d", c => qt(c.op, .5), c => mill(qt(c.op, .5)), true, true],
+    ["Anuncios inactivos", `0 reservas en ≥${INACTIVE_DAYS} días`, null, c => `${c.s.nIn} de ${c.z.listings.length}`],
+    ["g", "Demanda"],
+    ["Reservado o bloqueado", "próximos 30 días", null, c => pct(c.s.blk)],
+    ["Reservas por anuncio y semana", "", c => c.s.perWeek, c => c.s.perWeek == null ? "–" : dec1(c.s.perWeek), false, true],
+    ["Anticipación mediana", "", null, c => c.s.lead == null ? "–" : c.s.lead + " d"],
+    ["Reservadas con ≤14 días", "", null, c => pct(c.s.short)],
+    ["Estancia mediana", "", null, c => c.s.stay == null ? "–" : c.s.stay + " n"],
+    ["g", "Precio"],
+    ["Precio mediano por noche", "con tarifas", null, c => cop(c.s.price.med)],
+    ["Fin de semana vs. entre semana", "", null, c => sign(c.s.price.premium)],
+    ["g", "Perfil de reserva", `reservas detectadas, últ. ${BOOK_DAYS} d`],
+    ["Reservas analizadas", "", null, c => String(c.bp.n), false, false, { muted: 1 }],
+    ["Solo entre semana", "el resto incluye vie. o sáb.", c => share(c.bp.days[0], c.bp.n), c => pctN(c.bp.days[0], c.bp.n, "reservas"), false, false, { b: "pp" }],
+    ["h", "Anticipación · días entre la reserva y la llegada"],
+    ["Media", "", c => c.bp.n >= MIN_ZONE ? c.bp.leadMean : null, c => c.bp.n >= MIN_ZONE ? dec1(c.bp.leadMean) + " d" : "–", false, false, { s: 1, b: "rel" }],
+    ["Mediana", "", c => c.bp.n >= MIN_ZONE ? c.bp.leadMed : null, c => c.bp.n >= MIN_ZONE ? (Number.isInteger(c.bp.leadMed) ? c.bp.leadMed : dec1(c.bp.leadMed)) + " d" : "–", false, false, { s: 1, b: "rel" }],
+    ...[["0–1 días (último minuto)", 0], ["2–6 días", 1], ["7–13 días", 2], ["14 días o más", 3]].map(([lab, i]) =>
+      [lab, "", c => share(c.bp.lead[i], c.bp.n), c => pctN(c.bp.lead[i], c.bp.n, "reservas"), false, false, { s: 1, b: "pp" }]),
+    ["h", "Duración · noches por reserva"],
+    ["Media", "", c => c.bp.n >= MIN_ZONE ? c.bp.durMean : null, c => c.bp.n >= MIN_ZONE ? dec1(c.bp.durMean) + " n" : "–", false, false, { s: 1, b: "rel" }],
+    ...[["1 noche", 0], ["2–3 noches", 1], ["4–6 noches", 2], ["7 noches o más", 3]].map(([lab, i]) =>
+      [lab, "", c => share(c.bp.dur[i], c.bp.n), c => pctN(c.bp.dur[i], c.bp.n, "reservas"), false, false, { s: 1, b: "pp" }]),
+    ["h", "¿El último minuto es de 1 noche?"],
+    ["De las reservadas con 0–1 días: % de 1 noche", "", c => share(c.bp.last.one, c.bp.last.n, MIN_CROSS), c => pctN(c.bp.last.one, c.bp.last.n, "reservas de último minuto", MIN_CROSS), false, false, { s: 1, b: "pp" }],
+    ["De las reservadas con 2+ días: % de 1 noche", "", c => share(c.bp.early.one, c.bp.early.n, MIN_CROSS), c => pctN(c.bp.early.one, c.bp.early.n, "reservas con 2 o más días", MIN_CROSS), false, false, { s: 1, b: "pp" }],
+    ["h", "Si exigieras un mínimo de 2 noches"],
+    ["Reservas de 1 noche, % de las reservas", "", c => share(c.bp.dur[0], c.bp.n), c => pctN(c.bp.dur[0], c.bp.n, "reservas"), false, false, { s: 1, b: "pp" }],
+    ["Noches de esas reservas, % de las noches reservadas", "", c => c.bp.n >= MIN_ZONE ? share(c.bp.oneNights, c.bp.nights) : null, c => c.bp.n >= MIN_ZONE ? pctN(c.bp.oneNights, c.bp.nights, "noches reservadas", 1) : "–", false, false, { s: 1, b: "pp" }],
+    ["g", "Perfil del huésped", "reseñas, últ. 6 meses"],
+    ["Reseñas analizadas", "", null, c => c.gp.n ? String(c.gp.n) : "–", false, false, { muted: 1 }],
+    ["h", "Origen · % de reseñas con origen"],
+    ...[["Bogotá", "bogota"], ["Resto de Colombia", "colombia"], ["Exterior", "exterior"]].map(([lab, k]) =>
+      [lab, "", c => share(c.gp.origin[k] || 0, c.gp.known), c => pctN(c.gp.origin[k] || 0, c.gp.known, "reseñas con origen"), false, false, { s: 1, b: "pp" }]),
+    ["Principales países", "del exterior, % de reseñas con origen", null, c => topCountries(c.gp, 2), false, false, { wrap: 1 }],
+    ["h", "Tipo de viaje · % de reseñas (es un mínimo)"],
+    ...[["Con niños", "ninos"], ["En grupo", "grupo"], ["Con mascota", "mascota"]].map(([lab, k]) =>
+      [lab, "", c => share(c.gp.trip[k] || 0, c.gp.n), c => pctN(c.gp.trip[k] || 0, c.gp.n, "reseñas"), false, false, { s: 1, b: "pp" }]),
+    ["h", "Idioma de la reseña"],
+    ...[["Español", "es"], ["Inglés", "en"], ["Otro", "otro"]].map(([lab, k]) =>
+      [lab, "", c => share(c.gp.lang[k] || 0, c.gp.n), c => pctN(c.gp.lang[k] || 0, c.gp.n, "reseñas"), false, false, { s: 1, b: "pp" }]),
+  ];
+  const head = `<colgroup><col class="zm-c0">${cols.map(() => "<col>").join("")}</colgroup><thead><tr><th class="zm-ind"></th>${cols.map(c => `<th><span class="zchip"><i style="background:${c.z.color}"></i>${esc(c.z.name)}</span>
+    <span class="zm-n">${c.z.listings.length} anuncio${c.z.listings.length === 1 ? "" : "s"}${c.nt ? ` · ${c.nt}*` : ""}</span></th>`).join("")}</tr></thead><tbody>`;
+  let closed = []; try { closed = JSON.parse(store.get("ae_zm_closed") || "[]"); } catch (e) {}
+  const split = R.findIndex(r => r[0] === "g" && r[1] === "Perfil de reserva");
+  const body = rows => { let h = "", grp = "";
+    rows.forEach(([lab, sub, num, txt, big, hi, o = {}]) => {
+      if (lab === "h") { h += `<tr class="zm-h" data-in="${esc(grp)}"${closed.includes(grp) ? " hidden" : ""}><td colspan="${cols.length + 1}">${sub}</td></tr>`; return; }
+      if (lab === "g") { grp = sub; const shut = closed.includes(grp);
+        h += `<tr class="zm-grp" data-g="${esc(grp)}" tabindex="0" role="button" aria-expanded="${!shut}"><td colspan="${cols.length + 1}"><span class="caret">${shut ? "▸" : "▾"}</span>${sub}${num ? `<span class="zm-gnote">· ${num}</span>` : ""}</td></tr>`; return; }
+      const hideRow = closed.includes(grp);
+      // El mayor valor de la fila, comparado como se ve en pantalla (los empates salen todos en verde).
+      const vals = num ? cols.map(c => num(c)).filter(v => v != null && isFinite(v)) : [];
+      const bestTxt = hi && vals.length > 1 ? txt(cols.find(c => num(c) === Math.max(...vals))) : null;
+      const boldVal = o.b && num ? clearMax(cols.map(num), o.b) : null;
+      const cls = [big ? "zm-big" : "", o.s ? "zm-s" : "", o.muted ? "zm-muted" : "", o.wrap ? "zm-wrap-row" : ""].filter(Boolean).join(" ");
+      h += `<tr data-in="${esc(grp)}"${hideRow ? " hidden" : ""}${cls ? ` class="${cls}"` : ""}><th class="zm-ind">${lab}${sub ? `<span>${sub}</span>` : ""}</th>` +
+        cols.map(c => { const v = num ? num(c) : null, best = bestTxt != null && bestTxt !== "–" && txt(c) === bestTxt;
+          return `<td class="${best ? "best" : ""}${boldVal != null && v === boldVal ? " bold" : ""}">${txt(c)}</td>`; }).join("") + "</tr>";
+    });
+    return h; };
+  $("zones").innerHTML = head + body(R.slice(0, split)) + "</tbody>";
+  $("zprof").innerHTML = head + body(R.slice(split)) + "</tbody>";
+  ["zones", "zprof"].forEach(id => $(id).querySelectorAll("tr.zm-grp").forEach(tr => { const toggle = () => {
+      const g = tr.dataset.g, set = new Set(closed); set.has(g) ? set.delete(g) : set.add(g); closed = [...set];
+      store.set("ae_zm_closed", JSON.stringify(closed)); renderZones(); };
+    tr.onclick = toggle; tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }; }));
+  $("zprofNote").innerHTML = "<ul>" + [
+    "<b>Base:</b> reservas de anuncios activos; reseñas de activos y de los fuera de mercado (un bloqueo no cambia lo que dice el huésped).",
+    `<b>Perfil de reserva:</b> todas las reservas detectadas en los últimos ${BOOK_DAYS} días.`,
+    "<b>Perfil del huésped:</b> reseñas de los últimos 6 meses. Solo cuenta a quien deja reseña (cerca de 1 de cada 3 huéspedes).",
+    "<b>Tipo de viaje:</b> es un mínimo; cada reseña trae la duración o el tipo de viaje, nunca ambos.",
+    `<b>"–":</b> menos de ${MIN_ZONE} reservas o reseñas en la zona (${MIN_CROSS} en el cruce de último minuto).`,
+    "<b>Negrita:</b> el mayor valor, solo si supera al segundo por 8 puntos (porcentajes) o 25% (medias). El cursor sobre una cifra muestra su base.",
+  ].map(s => `<li>${s}</li>`).join("") + "</ul>";
+  const nt = cols.reduce((a, c) => a + c.nt, 0);
+  $("zmNote").innerHTML = "<ul>" + [
+    "<b>Verde:</b> el mayor valor de la fila.",
+    `<b>Activos:</b> todo, salvo "Ocupación, todos", usa solo anuncios activos. Inactivo = 0 reservas en todo su historial, con ${INACTIVE_DAYS} días observados o más, o fuera de mercado.`,
+    "<b>Ingreso bruto:</b> precio mediano (últ. 30 días) × noches ocupadas (últ. 30 noches). Es lo que paga el huésped, con tarifas, y no cambia con el periodo elegido.",
+    `<b>Utilidad operativa:</b> bruto − Airbnb (${pctf(feePct())}) − ${MGMT === "op" ? `operador (${fmtA("opfee", A.opfee)}%)` : "limpieza por salida"} − servicios (${cop(A.util)}). No incluye administración, predial ni mantenimiento. Se cambia en Rentabilidad.`,
+    `<b>Estancias largas y bloqueos:</b> un bloque de ${LONG_BLOCK} noches o más tomado de una vez no se distingue de un bloqueo; esas noches salen de la ocupación y del ingreso (no son renta corta). Con ${Math.round(100 * OFF_MARKET_SHARE)}% o más de las últimas 30 noches así, el anuncio queda "fuera de mercado" y se trata como inactivo.`,
+    ...(nt ? ["<b>*</b> anuncios con aviso previo corregido."] : []),
+  ].map(s => `<li>${s}</li>`).join("") + "</ul>";
+}
+/* ---------- Demanda por mes ---------- */
+let MIND = store.get("ae_mind") || "occ";
+const MIN_MON_NIGHTS = 60, MIN_MON_QUOTES = 5;
+function monthStarts() {
+  const a = new Date(CAPS[0]), out = []; let y = a.getUTCFullYear(), m = a.getUTCMonth();
+  while (Date.UTC(y, m, 1) <= REF) { out.push(Date.UTC(y, m, 1)); m++; if (m === 12) { m = 0; y++; } }
+  return out;
+}
+// Ocupación del mes: noches ya pasadas de los anuncios activos, juntas (un anuncio con pocas noches pesa poco).
+// Precio: mediana de las cotizaciones con llegada en el mes. Ingreso: precio × ocupación × días del mes.
+function monthCell(z, m0, m1) {
+  let n = 0, occ = 0; const ps = [];
+  activeOf(z.listings).forEach(l => { const r = occupancyN(l, m0, m1); n += r.n; occ += r.occ;
+    l.quotes.forEach(q => { if (!q.out && q.ci >= m0 && q.ci < m1) ps.push(q.ppn); }); });
+  const o = n >= MIN_MON_NIGHTS ? 100 * occ / n : null, p = ps.length >= MIN_MON_QUOTES ? med(ps) : null;
+  return { n, nq: ps.length, occ: o, ppn: p, gross: o != null && p != null ? p * o / 100 * Math.round((m1 - m0) / DAY) : null };
+}
+function renderMonthly() {
+  const ms = monthStarts(); if (ms.length > 1 && (REF - ms[ms.length - 1]) / DAY < 7) ms.pop();  // mes en curso con menos de 7 días: aún no dice nada
+  const ends = ms.map((m, i) => i + 1 < ms.length ? ms[i + 1] : Date.UTC(new Date(m).getUTCFullYear(), new Date(m).getUTCMonth() + 1, 1));
+  const first = CAPS[0] > ms[0], lastPart = REF < ends[ends.length - 1];
+  const label = (m, i) => `${MON[new Date(m).getUTCMonth()]} ${String(new Date(m).getUTCFullYear()).slice(2)}${i === 0 && first ? "*" : ""}${i === ms.length - 1 && lastPart ? " (parcial)" : ""}`;
+  const cells = ZONES.map(z => ms.map((m, i) => monthCell(z, m, ends[i])));
+  const vals = cells.flat().map(c => c[MIND]).filter(v => v != null), lo = Math.min(...vals), hi = Math.max(...vals);
+  const fmt = v => v == null ? "–" : MIND === "occ" ? pct(v) : MIND === "ppn" ? cop(v) : `$${(v / 1e6).toFixed(1).replace(".", ",")} M`;
+  const sub = c => MIND === "occ" ? `${c.n} noches` : MIND === "ppn" ? `${c.nq} cotiz.` : `${c.n} n · ${c.nq} cotiz.`;
+  const shade = v => v == null || hi === lo ? "" : `background: color-mix(in srgb, var(--occ) ${Math.round(8 + 32 * (v - lo) / (hi - lo))}%, transparent)`;
+  $("monthly").innerHTML = `<thead><tr><th>Zona</th>${ms.map((m, i) => `<th class="m">${label(m, i)}</th>`).join("")}</tr></thead><tbody>` +
+    ZONES.map((z, zi) => `<tr><th><span class="zchip"><i style="background:${z.color}"></i>${esc(z.name)}</span></th>` +
+      cells[zi].map((c, i) => `<td class="${i === ms.length - 1 && lastPart ? "part" : ""}" style="${shade(c[MIND])}" title="${esc(z.name)} · ${label(ms[i], i)}: ${c.n} noches observadas, ${c.nq} cotizaciones">${fmt(c[MIND])}<span class="zm-n">${sub(c)}</span></td>`).join("") + "</tr>").join("") + "</tbody>";
+  $("monNote").innerHTML = "<ul>" + [
+    "<b>Ocupación:</b> noches ya pasadas de los anuncios activos de la zona, sumadas (un anuncio con pocas noches pesa poco). Sin estancias largas, bloqueos ni aviso previo.",
+    "<b>Precio/noche:</b> mediana de las cotizaciones con llegada en ese mes, con tarifas. <b>Ingreso bruto/mes:</b> precio × ocupación × días del mes, para un anuncio típico.",
+    `<b>"–":</b> menos de ${MIN_MON_NIGHTS} noches observadas o ${MIN_MON_QUOTES} cotizaciones. ${first ? "<b>*</b> mes incompleto: las capturas empiezan después del día 1. " : ""}${lastPart ? "Borde punteado: mes en curso." : ""}`,
+    "<b>Lectura:</b> con pocos meses no se separa temporada de tendencia; diciembre solo se confirma contra el próximo diciembre.",
+  ].map(x => `<li>${x}</li>`).join("") + "</ul>";
+}
+function renderHeat() {
+  const nights = Array.from({length: 30}, (_, k) => REF + k*DAY);
+  $("hmSub").textContent = `Del ${fl(nights[0])} al ${fl(nights[29])}, según la última captura buena de cada anuncio.`;
+  const from = periodFrom(), gross = new Map(monthRows().map(r => [r.l.label, r]));
+  let h = `<thead><tr><th class="corner"></th>${nights.map(n => `<th class="${isWE(n) ? "we" : ""}">${DOW1[dw(n)]}<br>${dd(n)}</th>`).join("")}<th class="colh">Reserv.<br>próx. 30 d</th><th class="colh">Ocup.<br>${perShort()}</th><th class="colh">Precio × noches<br>últ. 30 d</th><th class="colh">Ingreso bruto<br>últ. 30 d</th></tr></thead><tbody>`;
+  ZONES.forEach(z => {
+    h += `<tr class="zrow"><th colspan="35"><span class="zchip"><i style="background:${z.color}"></i>${esc(z.name)}</span></th></tr>`;
+    z.listings.forEach(l => {
+      let ref7 = l.obs[0]; for (const o of l.obs) if (o.t <= l.last.t - 7*DAY) ref7 = o;
+      let occ = 0, known = 0;
+      h += `<tr class="lrow" data-l="${esc(l.label)}"><th tabindex="0">${esc(l.name)}${inactiveTag(l)}${l.last.t < REF ? ` <span style="color:var(--bad);font-weight:500">·${fs(l.last.t)}</span>` : ""}</th>` + nights.map(n => {
+        const v = n < l.last.t + (l.notice || 0) * DAY ? null : at(l.last, n); let c = v == null && l.notice && n < l.last.t + l.notice * DAY ? "ntc" : "na", t = c === "ntc" ? "dentro del aviso previo (no cuenta)" : "sin dato";
+        if (v != null) { known++; if (v) { c = "free"; t = "libre"; } else { occ++; const w = at(ref7, n); c = w === true && ref7 !== l.last ? "new" : "occ"; t = c === "new" ? "reservada en los últimos 7 días" : "no disponible"; } }
+        return `<td class="c ${c}" title="${esc(l.label)} · ${fl(n)}: ${t}"></td>`; }).join("") + `<td class="pct" title="Noches reservadas o bloqueadas de las próximas 30">${known ? Math.round(100*occ/known) + "%" : "–"}</td>` +
+        `<td class="pct strong" title="Ocupación de las noches ya pasadas, ${periodLabel()}${l.notice ? ` · aviso previo de ${l.notice} día${l.notice > 1 ? "s" : ""} corregido` : ""}">${pct(occupancy(l, from))}${l.notice ? "*" : ""}</td>` +
+        `<td class="pct calc" title="${grossTip(gross.get(l.label))}">${grossCalc(gross.get(l.label))}</td>` +
+        `<td class="pct strong" title="${grossTip(gross.get(l.label))}">${l.inactive ? "–" : grossVal(gross.get(l.label))}</td></tr>`;
+    });
+  });
+  $("hm").innerHTML = h + "</tbody>";
+}
+const perShort = () => PERIOD === "all" ? "todo" : `últ. ${PERIOD} d`;
+const kShort = v => v == null ? "–" : v >= 1e6 ? `$${(v / 1e6).toLocaleString("es-CO", { maximumFractionDigits: 1 })} M` : `$${Math.round(v / 1000)}k`;
+// Ingreso bruto del último mes real (no depende del selector de periodo):
+// precio mediano de los últimos 30 días × noches ocupadas en las últimas 30 noches.
+// Si faltan noches por observar (captura fallida, aviso previo, anuncio nuevo), se escala a 30 y se marca con "≈".
+const MONTH = 30;
+function monthRows() {
+  const from = REF - MONTH * DAY;
+  return activeOf(LIST).map(l => { const on = occupancyN(l, from), qs = quotesIn(l, from), ppn = priceStats(qs).med;
+    const ok = on.n >= MIN_NIGHTS && ppn != null, exact = on.n === MONTH;
+    return { l, ppn, nq: qs.length, occN: on.occ, obsN: on.n, exact, occ: on.n ? on.occ / on.n : null,
+             guest: ok ? ppn * on.occ * MONTH / on.n : null }; });
+}
+const dec1s = v => v.toLocaleString("es-CO", { maximumFractionDigits: 1 });
+const grossCalc = r => !r || r.guest == null ? "" : r.exact
+  ? `${kShort(r.ppn)} × ${r.occN} noche${r.occN === 1 ? "" : "s"}`
+  : `≈ ${kShort(r.ppn)} × ${dec1s(r.occN * MONTH / r.obsN)} noches`;
+const grossVal = r => r && r.guest != null ? (r.exact ? "" : "≈ ") + mill(r.guest) : "–";
+function grossTip(r) {
+  if (!r) return "";
+  if (r.guest == null) return r.ppn == null ? "Sin cotizaciones de precio en los últimos 30 días" : `Menos de ${MIN_NIGHTS} noches observadas en los últimos 30 días`;
+  const base = `${cop(r.ppn)} por noche (mediana de ${r.nq} cotizaciones de los últimos 30 días)`;
+  return r.exact
+    ? `${base} × ${r.occN} noches ocupadas de las últimas 30 = ${cop(r.guest)}. Lo que pagaron los huéspedes, con tarifas`
+    : `Estimado: ${base} × ${r.occN} noches ocupadas de ${r.obsN} observadas, llevado a 30 (${dec1s(r.occN * MONTH / r.obsN)} noches) = ${cop(r.guest)}. Faltan ${MONTH - r.obsN} noches por observar (captura fallida, aviso previo o anuncio nuevo)`;
+}
+function renderTrend() {
+  const from = periodFrom(), days = CAPS.filter(t => t > from && LIST.some(l => l.byT.has(t)));
+  const series = ZONES.map(z => ({ z, pts: days.map(t => { const v = activeOf(z.listings).filter(l => l.byT.has(t)).map(l => blocked30(l.byT.get(t), t, l.notice, l.out)).filter(x => x != null); return v.length ? { t, v: mean(v), n: v.length } : null; }).filter(Boolean) }));
+  if (days.length < 2) { $("trend").innerHTML = `<p class="note">Se necesitan al menos dos capturas en el periodo.</p>`; return; }
+  const W = 520, H = 230, ml = 34, mr = 96, mt = 12, mb = 26;
+  const x = t => ml + (W - ml - mr) * (t - days[0]) / (days[days.length-1] - days[0]);
+  const y = v => mt + (H - mt - mb) * (1 - v / 100);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Noches no disponibles en los próximos 30 días por zona">`;
+  [0,25,50,75,100].forEach(v => s += `<line class="grid-line" x1="${ml}" x2="${W-mr}" y1="${y(v)}" y2="${y(v)}"/><text x="${ml-6}" y="${y(v)+4}" text-anchor="end">${v}%</text>`);
+  const every = Math.max(1, Math.ceil(days.length / 6));
+  days.forEach((t, i) => { if (i % every === 0 || i === days.length-1) s += `<text x="${x(t)}" y="${H-6}" text-anchor="middle">${fs(t)}</text>`; });
+  const ends = series.map(se => { const p = se.pts[se.pts.length-1]; return p ? { se, y: y(p.v), v: p.v } : null; }).filter(Boolean).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i-1].y < 14) ends[i].y = ends[i-1].y + 14;
+  series.forEach(({ z, pts }) => {
+    if (pts.length > 1) s += `<path d="${pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")}" fill="none" stroke="${z.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const lp = pts[pts.length-1]; if (lp) s += `<circle cx="${x(lp.t)}" cy="${y(lp.v)}" r="4" fill="${z.color}" stroke="var(--surface)" stroke-width="2"/>`;
+  });
+  ends.forEach(e => s += `<text class="lbl" x="${W-mr+8}" y="${e.y+4}">${esc(e.se.z.name)} ${Math.round(e.v)}%</text>`);
+  s += `<line class="cross" id="cross" x1="0" x2="0" y1="${mt}" y2="${H-mb}" visibility="hidden"/><rect x="${ml}" y="${mt}" width="${W-ml-mr}" height="${H-mt-mb}" fill="transparent" id="trendHit"/></svg>`;
+  $("trend").innerHTML = s;
+  const svg = $("trend").querySelector("svg");
+  $("trendHit").onmousemove = e => {
+    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    let best = days[0]; days.forEach(t => { if (Math.abs(x(t) - p.x) < Math.abs(x(best) - p.x)) best = t; });
+    $("cross").setAttribute("x1", x(best)); $("cross").setAttribute("x2", x(best)); $("cross").setAttribute("visibility", "visible");
+    showTip(e, `<b>Captura del ${fl(best)}</b>` + series.map(({ z, pts }) => { const q = pts.find(p => p.t === best); return q ? `<div class="row"><i style="background:${z.color}"></i>${esc(z.name)}: ${Math.round(q.v)}% (${q.n} anuncios)</div>` : ""; }).join(""));
+  };
+  $("trendHit").onmouseleave = () => { $("cross").setAttribute("visibility", "hidden"); hideTip(); };
+}
+function renderLeadZones() {
+  const W = 520, H = 230, ml = 34, mr = 8, mt = 30, mb = 34;
+  const counts = ZONES.map(z => LEAD_BINS.map(([, a, b]) => z.stats.res.filter(e => e.lead >= a && e.lead <= b).length));
+  const shares = counts.map((c, j) => { const tot = ZONES[j].stats.res.length; return c.map(v => tot ? 100*v/tot : 0); });
+  const top = Math.max(20, Math.ceil(Math.max(0, ...shares.flat()) / 10) * 10), step = top <= 40 ? 10 : 20;
+  const y = v => mt + (H - mt - mb) * (1 - v / top), gw = (W - ml - mr) / LEAD_BINS.length, nz = Math.max(1, ZONES.length);
+  const bw = Math.max(4, (gw - 20 - 2*(nz-1)) / nz);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Anticipación de reserva por zona">`;
+  for (let v = 0; v <= top; v += step) s += `<line class="grid-line" x1="${ml}" x2="${W-mr}" y1="${y(v)}" y2="${y(v)}"/><text x="${ml-6}" y="${y(v)+4}" text-anchor="end">${v}%</text>`;
+  let lx = ml; ZONES.forEach(z => { s += `<rect x="${lx}" y="6" width="10" height="10" rx="2" fill="${z.color}"/><text x="${lx+14}" y="15" class="lbl" style="font-weight:500">${esc(z.name)}</text>`; lx += 26 + z.name.length * 7; });
+  LEAD_BINS.forEach((b, i) => {
+    ZONES.forEach((z, j) => { const v = shares[j][i], bx = ml + i*gw + 10 + j*(bw+2), yy = y(v), r = Math.min(3, bw/2, y(0)-yy);
+      if (v > 0) s += `<path d="M${bx},${y(0)} V${yy+r} Q${bx},${yy} ${bx+r},${yy} H${bx+bw-r} Q${bx+bw},${yy} ${bx+bw},${yy+r} V${y(0)} Z" fill="${z.color}"/>`; });
+    s += `<rect data-i="${i}" x="${ml+i*gw}" y="${mt}" width="${gw}" height="${H-mt-mb}" fill="transparent"/><text x="${ml+i*gw+gw/2}" y="${H-mb+16}" text-anchor="middle">${b[0]}</text>`;
+  });
+  s += `<text x="${(W+ml)/2}" y="${H-4}" text-anchor="middle">días de anticipación</text></svg>`;
+  $("leadZones").innerHTML = s;
+  const svg = $("leadZones").querySelector("svg");
+  svg.onmousemove = e => { const el = e.target.closest("[data-i]"); if (!el) return hideTip(); const i = +el.dataset.i;
+    showTip(e, `<b>${LEAD_BINS[i][0]} días</b>` + ZONES.map((z, j) => `<div class="row"><i style="background:${z.color}"></i>${esc(z.name)}: ${Math.round(shares[j][i])}% (${counts[j][i]} reservas)</div>`).join("")); };
+  svg.onmouseleave = hideTip;
+}
+function renderTable() {
+  const from = periodFrom(), gross = new Map(monthRows().map(r => [r.l.label, r]));
+  $("listingTable").innerHTML = `<thead><tr><th>Anuncio</th><th>Zona</th><th class="n">Ocup. ${perShort()}</th><th class="n">Reserv. próx. 30 d</th><th class="n">Reservas</th><th class="n">Antic. mediana</th><th class="n">Precio/noche</th><th class="n">Ingreso bruto últ. 30 d</th><th class="n">Último dato</th></tr></thead><tbody>` +
+    ZONES.flatMap(z => z.listings).map(l => { const res = bookings(l, from), lead = med(res.map(e => e.lead)), pr = priceStats(quotesIn(l, from)), gr = gross.get(l.label);
+      return `<tr class="click" tabindex="0" data-l="${esc(l.label)}"><td class="name">${esc(l.name)}${inactiveTag(l)}</td><td><span class="zchip"><i style="background:${l.zoneObj.color}"></i>${esc(l.zone)}</span></td><td class="n">${pct(occupancy(l, from))}${l.notice ? "*" : ""}</td><td class="n">${pct(blocked30(l.last, REF, l.notice, l.out))}</td><td class="n">${res.length}</td><td class="n">${lead == null ? "–" : lead + " d"}</td><td class="n">${cop(pr.med)}</td><td class="n" title="${grossTip(gr)}">${grossVal(gr)}${gr && gr.guest != null ? `<span class="calc-sub">${grossCalc(gr)}</span>` : ""}</td><td class="n" style="${l.last.t < REF ? "color:var(--bad)" : ""}">${fs(l.last.t)}</td></tr>`; }).join("") + `</tbody>`;
+}
+function renderHealth() {
+  const days = CAPS.slice(-30);
+  $("health").innerHTML = days.map(t => { const h = HEALTH.get(t), c = h.ok === h.total ? "g" : h.ok ? "w" : "b";
+    return `<div class="hd ${c}" title="${fl(t)}${h.time ? " · " + esc(h.time) : ""}: ${h.ok}/${h.total} ok">${c === "g" ? "" : h.ok}</div>`; }).join("");
+  $("healthLbl").innerHTML = `<span>${fs(days[0])}</span><span>${fs(days[days.length-1])}</span>`;
+}
+function renderSummary() { renderZones(); renderMonthly(); renderLectura(); renderHeat(); renderTrend(); renderLeadZones(); renderTable(); renderHealth(); }
+
+/* ---------- Detalle ---------- */
+let NIGHTS = +(store.get("ae_nights") || 30), NCAPS = +(store.get("ae_ncaps") || 14), ACTIVE = null, NOFF = 0;  // NOFF: días desde hoy de la primera noche mostrada
+function renderDetail(label) {
+  const l = LIST.find(x => x.label === label) || LIST[0]; if (!l) return;
+  ACTIVE = l.label; $("listing").value = l.label; store.set("ae_listing", l.label);
+  const real = !IS_SAMPLE && /^\d+$/.test(l.id);
+  $("meta").innerHTML = `<span class="zchip"><i style="background:${l.zoneObj.color}"></i>${esc(l.zone)}</span>` + (l.id ? `<span>ID ${esc(l.id)}</span>` : "") + (l.offmkt && !l.dead ? `<span>Fuera de mercado: ${Math.round(l.outPct)}% de las últimas 30 noches en estancias largas o bloqueos</span>` : l.inactive ? `<span>Inactivo: 0 reservas en ${l.days} días observados</span>` : "") + (l.notice ? `<span>Aviso previo de ${l.notice} día${l.notice > 1 ? "s" : ""}: esas noches no cuentan como ocupación</span>` : "") + (real ? `<a href="https://www.airbnb.com.co/rooms/${esc(l.id)}" target="_blank" rel="noopener">Ver en Airbnb</a>` : "");
+  const win = CAPS.slice(-NCAPS), minOff = Math.round((win[0] - REF) / DAY), maxOff = Math.max(0, l.last.s.length - NIGHTS - Math.round((REF - l.last.start) / DAY));
+  NOFF = Math.min(Math.max(NOFF, minOff), maxOff);
+  const n0 = REF + NOFF * DAY, nights = Array.from({length: NIGHTS}, (_, k) => n0 + k*DAY);
+  $("nRange").textContent = `${fs(n0)} → ${fs(n0 + (NIGHTS - 1) * DAY)}`;
+  $("nPrev").disabled = NOFF <= minOff; $("nNext").disabled = NOFF >= maxOff; $("nToday").disabled = NOFF === 0;
+  $("mxTitle").textContent = NOFF === 0 ? "Noches desde hoy × últimas capturas" : `Noches desde el ${fl(n0)} × últimas capturas`;
+  const go = v => { NOFF = v; renderDetail(ACTIVE); };  // pasos de NIGHTS noches, siempre pasando por hoy
+  $("nPrev").onclick = () => go(NOFF > 0 ? Math.max(0, NOFF - NIGHTS) : NOFF - NIGHTS);
+  $("nNext").onclick = () => go(NOFF < 0 ? 0 : NOFF + NIGHTS); $("nToday").onclick = () => go(0);
+  const cell = new Map(); l.events.forEach(e => { for (let j = 0; j < e.nights; j++) cell.set(`${e.arr + j*DAY}|${e.obs}`, e); });
+  let h = `<thead><tr><th class="corner">noche \\ captura</th>${win.map(t => `<th class="${l.byT.has(t) ? "" : "missh"}" title="${fl(t)}${l.byT.has(t) ? "" : " · captura fallida"}">${dd(t)}</th>`).join("")}</tr></thead><tbody>`;
+  nights.forEach(n => {
+    let prev = null; for (const o of l.obs) { if (o.t >= win[0]) break; const v = at(o, n); if (v != null) prev = v; }
+    h += `<tr><th class="night ${isWE(n) ? "we" : ""}">${fl(n)}</th>`;
+    win.forEach(t => { const o = l.byT.get(t); let c;
+      if (!o) c = "miss"; else if (n < t) c = "past"; else if (n < t + (l.notice || 0) * DAY) c = "ntc"; else { const v = at(o, n); if (v == null) c = "na"; else { c = v ? (prev === false ? "rel" : "free") : l.out.has(n) ? "out" : (prev === true ? "new" : "occ"); prev = v; } }
+      h += `<td class="c ${c}" data-n="${n}" data-t="${t}" data-c="${c}"></td>`; });
+    h += "</tr>";
+  });
+  $("mx").innerHTML = h + "</tbody>";
+  const label2 = { past: "La noche ya había pasado", out: "Estancia larga o bloqueo: fuera de mercado, no cuenta", free: "Libre", occ: "Ocupada", new: "Nueva reserva", rel: "Liberada", miss: "Captura fallida", na: "Sin dato", ntc: "Dentro del aviso previo: no reservable, no cuenta" };
+  $("mx").onmousemove = e => { const td = e.target.closest("td.c"); if (!td) return hideTip();
+    const n = +td.dataset.n, t = +td.dataset.t, c = td.dataset.c, ev = cell.get(`${n}|${t}`);
+    showTip(e, `<b>Noche ${fl(n)}</b><br>Captura del ${fl(t)}: ${label2[c]}` + (ev && (c === "new" || c === "rel" || c === "out") ? `<br>${ev.type === "new" ? "Reserva" : "Liberación"} de ${ev.nights} noche${ev.nights > 1 ? "s" : ""} desde ${fs(ev.arr)}<br>Anticipación: ${ev.lead} días${ev.block ? "<br>Estancia larga o bloqueo: fuera de mercado" : ""}` : "")); };
+  $("mx").onmouseleave = hideTip;
+
+  const from = win[0] - DAY, res = bookings(l, from), evs = l.events.filter(e => e.obs > from);
+  const failed = win.filter(t => !l.byT.has(t)).length, short = res.length ? 100*res.filter(e => e.lead <= 14).length/res.length : null;
+  const items = [
+    ["Reservado, próx. 30 d", pct(blocked30(l.last, REF, l.notice, l.out)), l.last.t < REF ? `dato del ${fs(l.last.t)}` : l.outPct ? `fuera de mercado últ. 30 d: ${pct(l.outPct)} (estancias de ${LONG_BLOCK}+ noches o bloqueos)` : "sin estancias largas ni bloqueos"],
+    ["Reservas nuevas", res.length, `${res.reduce((s, e) => s + e.nights, 0)} noches · últimas ${win.length} capturas`],
+    ["Anticipación mediana", (med(res.map(e => e.lead)) ?? "–") + (res.length ? " d" : ""), "días entre reservar y llegar"],
+    ["Reservadas con ≤14 días", pct(short), "lo que un corte trimestral no ve"],
+    ["Noches liberadas", evs.filter(e => e.type === "rel").reduce((s, e) => s + e.nights, 0), "cancelaciones o desbloqueos"],
+    ["Capturas fallidas", failed, `de las últimas ${win.length}`],
+    ["Precio mediano por noche", cop(priceStats(quotesIn(l, from)).med), `${quotesIn(l, from).length} cotizaciones · tarifas incluidas`],
+  ];
+  $("kpis").innerHTML = items.map(([a, v, hh]) => `<div class="kpi"><span class="lab">${a}</span><span class="val">${v}</span><span class="hint">${hh}</span></div>`).join("");
+  renderHist(res, win.length); renderEvents(evs); renderQuotes(quotesIn(l, from)); renderProfile(l); renderListingReading(l);
+}
+function renderHist(res, n) {
+  const counts = LEAD_BINS.map(([, a, b]) => res.filter(e => e.lead >= a && e.lead <= b).length);
+  const W = 360, H = 190, ml = 28, mr = 8, mt = 18, mb = 34, max = Math.max(1, ...counts);
+  const step = Math.max(1, Math.ceil(max / 4)), top = Math.ceil(max / step) * step, y = v => mt + (H - mt - mb) * (1 - v / top), bw = (W - ml - mr) / LEAD_BINS.length;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Reservas por días de anticipación">`;
+  for (let v = 0; v <= top; v += step) s += `<line class="grid-line" x1="${ml}" x2="${W-mr}" y1="${y(v)}" y2="${y(v)}"/><text x="${ml-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  counts.forEach((c, i) => { const x = ml + i*bw + 6, w = bw - 12, yy = y(c);
+    if (c > 0) s += `<path class="bar-n" d="M${x},${y(0)} V${yy+4} Q${x},${yy} ${x+4},${yy} H${x+w-4} Q${x+w},${yy} ${x+w},${yy+4} V${y(0)} Z"/><text class="val" x="${x+w/2}" y="${yy-5}" text-anchor="middle">${c}</text>`;
+    s += `<text x="${x+w/2}" y="${H-mb+16}" text-anchor="middle">${LEAD_BINS[i][0]}</text>`; });
+  s += `<text x="${(W+ml)/2}" y="${H-4}" text-anchor="middle">días de anticipación</text></svg>`;
+  $("hist").innerHTML = s;
+  const tot = counts.reduce((a, b) => a + b, 0);
+  $("histNote").textContent = tot ? `${tot} reservas detectadas en las últimas ${n} capturas.` : "Sin reservas nuevas en la ventana elegida.";
+}
+function renderEvents(evs) {
+  const ev = [...evs].sort((a, b) => b.obs - a.obs || a.arr - b.arr);
+  if (!ev.length) { $("ev").innerHTML = `<tbody><tr><td style="font-family:var(--f-body);white-space:normal">Sin cambios en la ventana elegida.</td></tr></tbody>`; return; }
+  $("ev").innerHTML = `<thead><tr><th>Visto</th><th>Tipo</th><th>Llegada</th><th class="n">Noches</th><th class="n">Antic.</th></tr></thead><tbody>` +
+    ev.map(e => { const p = e.block ? `<span class="pill blk">Estancia larga o bloqueo</span>` : e.type === "new" ? `<span class="pill new"><i style="background:var(--new)"></i>Reserva</span>` : `<span class="pill rel"><i style="background:var(--rel)"></i>Liberada</span>`;
+      return `<tr><td>${fs(e.obs)}</td><td>${p}</td><td>${fs(e.arr)}</td><td class="n">${e.nights}</td><td class="n">${e.lead} d</td></tr>`; }).join("") + `</tbody>`;
+}
+
+function renderQuotes(qs) {
+  const ps = priceStats(qs);
+  $("quoteNote").textContent = qs.length ? `Mediana ${cop(ps.med)} · entre semana ${cop(ps.wd)} · fin de semana ${cop(ps.we)}${ps.premium == null ? "" : ` (${ps.premium >= 0 ? "+" : ""}${Math.round(ps.premium)}%)`}.` : "Sin cotizaciones en la ventana elegida.";
+  if (!qs.length) { $("quotes").innerHTML = ""; return; }
+  $("quotes").innerHTML = `<thead><tr><th>Cotizado</th><th>Estadía</th><th>Tipo</th><th class="n">Por noche</th></tr></thead><tbody>` +
+    [...qs].reverse().map(q => `<tr><td>${fs(q.t)}</td><td>${fs(q.ci)} · ${q.n} n</td><td>${q.we ? "Fin de semana" : "Entre semana"}</td><td class="n">${cop(q.ppn)}</td></tr>`).join("") + `</tbody>`;
+}
+
+/* ---------- Precios e ingresos ---------- */
+const qt = (a, p) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * p, lo = Math.floor(i); return s[lo] + (s[Math.ceil(i)] - s[lo]) * (i - lo); };
+const mill = v => v == null || !isFinite(v) ? "–" : (v < 0 ? "−" : "") + "$" + (Math.abs(v) / 1e6).toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " M";
+const pctf = v => v == null || !isFinite(v) ? "–" : v.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+const parseNum = v => { const t = String(v).trim(); if (/^\d{1,3}(\.\d{3})+$/.test(t)) return +t.replace(/\./g, ""); return +t.replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", "."); };
+let INV = {}, AS = {}, BASIS = store.get("ae_basis") || "host";
+const feePct = () => { const v = parseNum($("p-fee").value); return isFinite(v) ? Math.min(50, Math.max(0, v)) : 15; };
+const breakEven = () => { const v = parseNum($("p-be").value); return isFinite(v) && v > 0 ? v : 0; };
+function setPeriod(v) {
+  PERIOD = v; store.set("ae_period", v);
+  ["period", "p-period"].forEach(id => [...$(id).children].forEach(b => b.setAttribute("aria-pressed", b.dataset.v === String(v))));
+  renderSummary(); if (!$("view-precios").hidden) renderPrices(); if (!$("view-rent").hidden) renderRent();
+}
+function priceRows() {
+  const from = periodFrom();
+  return activeOf(LIST).map(l => { const qs = quotesIn(l, from), ps = priceStats(qs), on = occupancyN(l, from);
+    const occ = on.n >= MIN_NIGHTS ? on.occ / on.n : null, guest = ps.med != null && occ != null ? ps.med * occ * 30 : null;
+    return { l, nights: on.n, ppn: ps.med, wd: ps.wd, we: ps.we, occ, quotes: qs.map(q => q.ppn), guest, rev: guest == null ? null : guest * (BASIS === "host" ? 1 - feePct() / 100 : 1) }; });
+}
+function renderPrices() {
+  const rows = priceRows(), ok = rows.filter(r => r.rev != null), be = breakEven();
+  const empty = `<p class="empty">Aún no hay cotizaciones de precio en el periodo elegido. Aparecen desde la primera captura con precios.</p>`;
+  if (!ok.length) { $("p-lede").textContent = "Sin cotizaciones de precio en el periodo."; ["p-rev", "p-rng", "p-sc", "p-tr", "p-tbl"].forEach(id => $(id).innerHTML = id === "p-tbl" ? "" : empty); $("p-lg1").innerHTML = ""; return; }
+  const zs = ZONES.map(z => { const zr = ok.filter(r => r.l.zone === z.name), all = rows.filter(r => r.l.zone === z.name).flatMap(r => r.quotes);
+    const wd = qt(rows.filter(r => r.l.zone === z.name && r.wd).map(r => r.wd), .5), we = qt(rows.filter(r => r.l.zone === z.name && r.we).map(r => r.we), .5);
+    return { z, zr, n: z.listings.length, p25: qt(all, .25), p50: qt(all, .5), p75: qt(all, .75), quotes: all.length, prem: wd && we ? 100 * (we / wd - 1) : null,
+             occ: mean(zr.map(r => r.occ)), rev: qt(zr.map(r => r.rev), .5), above: zr.filter(r => r.rev >= be).length }; });
+  const above = ok.filter(r => r.rev >= be).length, best = zs.filter(x => x.zr.length).sort((a, b) => b.above / b.zr.length - a.above / a.zr.length)[0];
+  const few = rows.filter(r => r.ppn != null && r.occ == null), outl = LIST.filter(l => l.outliers);
+  const nIn = LIST.filter(l => l.inactive).length;
+  const extra = (nIn ? ` <span class="note" style="display:block;margin-top:6px">${nIn} anuncio${nIn === 1 ? "" : "s"} inactivo${nIn === 1 ? "" : "s"} (0 reservas en ${INACTIVE_DAYS} días o más) no entra${nIn === 1 ? "" : "n"} en este cálculo.</span>` : "") + (few.length ? ` <span class="note" style="display:block;margin-top:6px">${few.length} anuncio${few.length === 1 ? "" : "s"} con menos de ${MIN_NIGHTS} noches observadas aún no entran en el cálculo de ingreso.</span>` : "") +
+    (outl.length ? `<span class="note" style="display:block;margin-top:4px">Se excluyeron precios atípicos (más de 3× o menos de ⅓ de la mediana de su zona) de: ${outl.map(l => esc(l.label)).join(", ")}.</span>` : "");
+  $("p-lede").innerHTML = `<b>${above} de ${ok.length} anuncios</b> generan más de ${mill(be)} al mes para el ${BASIS === "host" ? "anfitrión" : "huésped (bruto)"}, ${periodLabel()}.` + (best ? ` La zona con más anuncios por encima del equilibrio es <b>${esc(best.z.name)}</b> (${best.above} de ${best.zr.length}).` : "") + extra;
+  // ingreso vs equilibrio
+  const max = Math.max(be * 1.15, ...ok.map(r => r.rev)), pc = v => 100 * v / max;
+  $("p-rev").innerHTML = zs.filter(x => x.zr.length).map(x => `<div class="zhead"><i class="sw" style="background:${x.z.color}"></i>${esc(x.z.name)}</div>` +
+    [...x.zr].sort((a, b) => b.rev - a.rev).map(r => `<div class="rrow ${r.rev >= be ? "" : "below"}" title="${esc(r.l.name)}: ${cop(r.ppn)}/noche × ${Math.round(r.occ * 100)}% × 30"><span class="nm">${esc(r.l.name)}</span><span class="tr"><span class="fill" style="left:0;width:${pc(r.rev)}%;background:${x.z.color}"></span></span><span class="v">${mill(r.rev)}</span></div>`).join("")).join("") +
+    `<div class="beline" id="p-beline"></div><div class="betag" id="p-betag">${mill(be)}</div>`;
+  placeLine("p-rev", "p-beline", "p-betag", pc(be));
+  // rangos
+  const zq = zs.filter(x => x.p50 != null), lo = Math.floor(Math.min(...zq.map(x => x.p25)) * 0.9 / 10000) * 10000, hi = Math.ceil(Math.max(...zq.map(x => x.p75)) * 1.1 / 10000) * 10000, pp = v => hi > lo ? 100 * (v - lo) / (hi - lo) : 50;
+  $("p-rng").innerHTML = zq.map(x => `<div class="rgrow" title="${esc(x.z.name)}: P25 ${cop(x.p25)} · mediana ${cop(x.p50)} · P75 ${cop(x.p75)} · ${x.quotes} cotizaciones"><span class="zchip"><i style="background:${x.z.color}"></i>${esc(x.z.name)}</span>
+    <span class="tr"><span class="axis"></span><span class="iqr" style="left:${pp(x.p25)}%;width:${Math.max(1, pp(x.p75) - pp(x.p25))}%;background:${x.z.color}"></span><span class="med" style="left:${pp(x.p50)}%;background:${x.z.color}"></span></span>
+    <span class="prem">${cop(x.p50)}<br><span style="color:var(--muted)">${x.prem == null ? "– fds" : (x.prem >= 0 ? "+" : "") + Math.round(x.prem) + "% fds"}</span></span></div>`).join("") +
+    `<div class="rscale"><div></div><div><span>${cop(lo)}</span><span>${cop(hi)}</span></div><div></div></div>`;
+  // precio vs ocupación
+  { const W = 520, H = 300, ml = 44, mr = 12, mt = 12, mb = 34, xs = ok.map(r => r.ppn), step = 20000;
+    const x0 = Math.floor(Math.min(...xs) * .9 / step) * step, x1 = Math.max(x0 + step, Math.ceil(Math.max(...xs) * 1.05 / step) * step);
+    const x = v => ml + (W - ml - mr) * (v - x0) / (x1 - x0), y = v => mt + (H - mt - mb) * (1 - v);
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Precio por noche contra ocupación, un punto por anuncio">`;
+    [0, .25, .5, .75, 1].forEach(v => s += `<line class="grid-line" x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}"/><text x="${ml - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`);
+    const tick = Math.max(step, Math.ceil((x1 - x0) / 6 / step) * step);
+    for (let v = x0; v <= x1; v += tick) s += `<text x="${x(v)}" y="${H - 14}" text-anchor="middle">${Math.round(v / 1000)}k</text>`;
+    s += `<text x="${(W + ml) / 2}" y="${H - 1}" text-anchor="middle">precio mediano por noche</text>`;
+    const mx = qt(xs, .5), my = qt(ok.map(r => r.occ), .5);
+    s += `<line class="med-l" x1="${x(mx)}" x2="${x(mx)}" y1="${mt}" y2="${H - mb}"/><line class="med-l" x1="${ml}" x2="${W - mr}" y1="${y(my)}" y2="${y(my)}"/>`;
+    ok.forEach(r => s += `<circle cx="${x(r.ppn).toFixed(1)}" cy="${y(r.occ).toFixed(1)}" r="5.5" fill="${r.l.zoneObj.color}" stroke="var(--surface)" stroke-width="2"><title>${esc(r.l.name)}: ${cop(r.ppn)} · ${Math.round(r.occ * 100)}% ocupación</title></circle>`);
+    $("p-sc").innerHTML = s + `<text class="lbl" x="${W - mr - 4}" y="${mt + 14}" text-anchor="end">caro y lleno</text><text class="lbl" x="${ml + 6}" y="${H - mb - 8}">barato y vacío</text></svg>`;
+    $("p-lg1").innerHTML = zs.filter(x => x.zr.length).map(x => `<span><i class="sw" style="background:${x.z.color}"></i>${esc(x.z.name)}</span>`).join(""); }
+  // tendencia (mediana móvil 7 días)
+  { const from = periodFrom(), days = CAPS.filter(t => t > from);
+    const series = ZONES.map(z => ({ z, pts: days.map(t => ({ t, v: qt(z.listings.flatMap(l => l.quotes.filter(q => !q.out && q.t > t - 7 * DAY && q.t <= t).map(q => q.ppn)), .5) })).filter(p => p.v != null) })).filter(s => s.pts.length);
+    const all = series.flatMap(s => s.pts.map(p => p.v));
+    if (days.length < 2 || !all.length) $("p-tr").innerHTML = `<p class="empty">Se necesitan al menos dos días con cotizaciones.</p>`;
+    else { const W = 1000, H = 240, ml = 54, mr = 160, mt = 12, mb = 26, st = 20000, lo2 = Math.floor(Math.min(...all) * .95 / st) * st, hi2 = Math.max(lo2 + st, Math.ceil(Math.max(...all) * 1.05 / st) * st);
+      const x = t => ml + (W - ml - mr) * (t - days[0]) / Math.max(DAY, days[days.length - 1] - days[0]), y = v => mt + (H - mt - mb) * (1 - (v - lo2) / (hi2 - lo2));
+      let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Precio mediano por zona, mediana móvil de 7 días">`;
+      const tk = Math.max(st, Math.ceil((hi2 - lo2) / 5 / st) * st);
+      for (let v = lo2; v <= hi2; v += tk) s += `<line class="grid-line" x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}"/><text x="${ml - 6}" y="${y(v) + 4}" text-anchor="end">${v / 1000}k</text>`;
+      const every = Math.max(1, Math.ceil(days.length / 7));
+      days.forEach((t, i) => { if (i % every === 0 || i === days.length - 1) s += `<text x="${x(t)}" y="${H - 6}" text-anchor="middle">${fs(t)}</text>`; });
+      const ends = series.map(se => { const p = se.pts[se.pts.length - 1]; return { se, y: y(p.v), v: p.v }; }).sort((a, b) => a.y - b.y);
+      for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
+      series.forEach(({ z, pts }) => { if (pts.length > 1) s += `<path d="${pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")}" fill="none" stroke="${z.color}" stroke-width="2" stroke-linejoin="round"/>`;
+        const lp = pts[pts.length - 1]; s += `<circle cx="${x(lp.t)}" cy="${y(lp.v)}" r="4" fill="${z.color}" stroke="var(--surface)" stroke-width="2"/>`; });
+      ends.forEach(e => s += `<text class="lbl" x="${W - mr + 8}" y="${e.y + 4}">${esc(e.se.z.name)} ${Math.round(e.v / 1000)}k</text>`);
+      $("p-tr").innerHTML = s + "</svg>"; } }
+  // tabla
+  $("p-tbl").innerHTML = `<thead><tr><th>Zona</th><th class="n">Cotiz.</th><th class="n">P25</th><th class="n">Mediana</th><th class="n">P75</th><th class="n">Fin de semana</th><th class="n">Ocupación</th><th class="n">Ingreso mediano</th><th class="n">Sobre equilibrio</th></tr></thead><tbody>` +
+    zs.map(x => `<tr><td><span class="zchip"><i style="background:${x.z.color}"></i>${esc(x.z.name)}</span></td><td class="n">${x.quotes}</td><td class="n">${cop(x.p25)}</td><td class="n">${cop(x.p50)}</td><td class="n">${cop(x.p75)}</td><td class="n">${x.prem == null ? "–" : (x.prem >= 0 ? "+" : "") + Math.round(x.prem) + "%"}</td><td class="n">${x.occ == null ? "–" : Math.round(x.occ * 100) + "%"}</td><td class="n">${mill(x.rev)}</td><td class="n">${x.zr.length ? `${x.above} de ${x.zr.length}` : "–"}</td></tr>`).join("") + "</tbody>";
+}
+function placeLine(boxId, lineId, tagId, pct) {
+  const box = $(boxId), tr = box.querySelector(".tr"); if (!tr) return;
+  const b = box.getBoundingClientRect(), t = tr.getBoundingClientRect(); if (!t.width) return;
+  const x = t.left - b.left + t.width * Math.max(0, Math.min(100, pct)) / 100; $(lineId).style.left = x + "px"; $(tagId).style.left = x + "px";
+  box.dataset.pct = pct;
+}
+
+/* ---------- Rentabilidad ---------- */
+let ZRENT = {}, A = {}, SCEN = +(store.get("ae_scen") || .5), MGMT = store.get("ae_mgmt") || "op";
+const A_DEF = [["price", "Precio de compra", "$"], ["area", "Área", "m²"], ["admin", "Administración", "$/mes"], ["rentm2", "Canon tradicional", "$/m²/mes"],
+  ["furn", "Dotación inicial", "$"], ["opfee", "Comisión del operador", "%"], ["util", "Servicios, internet, consumibles", "$/mes"],
+  ["clean", "Limpieza por salida (autogestión)", "$"], ["stay", "Estancia media", "noches"], ["predial", "Predial", "% anual"], ["maint", "Mantenimiento", "% anual"]];
+const DEC = ["area", "opfee", "stay", "predial", "maint"], UNIT_KEYS = ["price", "area", "admin", "rentm2"];
+const fmtA = (k, v) => DEC.includes(k) ? String(v).replace(".", ",") : Math.round(v).toLocaleString("es-CO");
+function zoneRent(name) { return ZRENT[name] != null ? { v: +ZRENT[name], src: "zona" } : { v: +(AS.default_rent_per_m2 || 67000), src: "defecto" }; }
+function saveUnit() { store.set("ae_unit", JSON.stringify(A)); }
+function loadUnit() {
+  let saved = {}; try { saved = JSON.parse(store.get("ae_unit") || "{}") || {}; } catch (e) { saved = {}; }
+  const def = { price: 380e6, area: 35, admin: 250000, furn: +(AS.furnishing ?? 20e6), opfee: +(AS.operator_pct ?? 35), util: +(AS.utilities ?? 350000),
+    clean: +(AS.cleaning_per_stay ?? 60000), stay: +(AS.avg_stay_nights ?? 2.5), predial: +(AS.predial_pct ?? 0.6), maint: +(AS.maintenance_pct ?? 0.5) };
+  A_DEF.forEach(([k]) => { if (k !== "rentm2") A[k] = saved[k] != null && isFinite(saved[k]) ? +saved[k] : def[k]; });
+  const zn = ZONES[+$("r-mkt").value]?.name;
+  A.rentm2 = saved.rentm2 != null && saved.rentZone === zn ? +saved.rentm2 : zoneRent(zn).v;
+  A.rentZone = zn;
+  A_DEF.forEach(([k]) => $("ra-" + k).value = fmtA(k, A[k]));
+  return !Object.keys(saved).length;
+}
+function pnl(guest, occ, mgmt) {
+  const host = guest * (1 - feePct() / 100), op = mgmt === "op" ? host * A.opfee / 100 : (occ * 30 / Math.max(1, A.stay)) * A.clean;
+  const operating = host - op - A.util, predial = A.price * A.predial / 100 / 12, maint = A.price * A.maint / 100 / 12, noi = operating - A.admin - predial - maint;
+  return { guest, airbnb: guest - host, host, op, util: A.util, operating, admin: A.admin, predial, maint, noi, cap: 100 * noi * 12 / (A.price + A.furn) };
+}
+function tradRent() { const canon = A.rentm2 * A.area, noi = canon - A.admin - A.price * A.predial / 100 / 12 - A.price * A.maint / 100 / 12; return { canon, noi, cap: 100 * noi * 12 / A.price }; }
+function renderRent() {
+  const z = ZONES[+$("r-mkt").value]; if (!z) return;
+  const all = priceRows().filter(r => r.l.zone === z.name), rows = all.filter(r => r.guest != null), T = tradRent();
+  const unit = `una unidad de ${mill(A.price)} y ${fmtA("area", A.area)} m²`;
+  const rent = zoneRent(z.name);
+  if (!rows.length) { const zl = priceRows().filter(r => r.l.zone === z.name), maxN = Math.max(0, ...zl.map(r => r.nights));
+    $("r-lede").textContent = `Aún no hay datos suficientes en ${z.name}: cada anuncio necesita al menos ${MIN_NIGHTS} noches observadas y precio en el periodo, y el que más tiene lleva ${maxN}. Vuelve en unos días o elige un periodo más largo.`; ["r-wf", "r-kpi", "r-grid", "r-per"].forEach(id => $(id).innerHTML = ""); $("r-pernote").textContent = ""; return; }
+  const mk = p => ({ rev: qt(rows.map(r => r.guest), p), occ: qt(rows.map(r => r.occ), p) });
+  const m = mk(SCEN), P = pnl(m.rev, m.occ, MGMT), diff = P.cap - T.cap;
+  $("r-lede").innerHTML = `Con el mercado de <b>${esc(z.name)}</b> (${periodLabel()}), escenario ${SCEN === .5 ? "base" : SCEN < .5 ? "bajo" : "alto"} y ${MGMT === "op" ? "operador" : "autogestión"}, ${unit} rendiría <b>${pctf(P.cap)}</b> en renta corta frente a <b>${pctf(T.cap)}</b> en arriendo tradicional: ${Math.abs(diff).toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} puntos ${diff >= 0 ? "más" : "menos"}.`;
+  const wf = [["inc", "Ingreso (paga el huésped)", P.guest], ["cost", "Comisión Airbnb", -P.airbnb], ["sub", "Ingreso del anfitrión", P.host],
+    ["cost", MGMT === "op" ? `Operador (${fmtA("opfee", A.opfee)}%)` : "Limpieza", -P.op], ["cost", "Servicios y consumibles", -P.util], ["sub", "Utilidad operativa", P.operating],
+    ["cost", "Administración", -P.admin], ["cost", "Predial", -P.predial], ["cost", "Mantenimiento", -P.maint], ["net", "Utilidad neta mensual", P.noi]];
+  let run = 0; const segs = wf.map(([k, lab, v]) => { let a, b; if (k === "cost") { a = run; run += v; b = run; } else { a = 0; b = v; run = v; } return { k, lab, v, a, b }; });
+  const wlo = Math.min(0, ...segs.flatMap(x => [x.a, x.b])), whi = Math.max(1, ...segs.flatMap(x => [x.a, x.b])), wx = v => 100 * (v - wlo) / (whi - wlo);
+  $("r-wf").innerHTML = segs.map(x => `<div class="wrow ${x.k}${x.k !== "cost" && x.v < 0 ? " neg" : ""}"><span>${x.lab}</span><span class="tr">${wlo < 0 ? `<span class="zero" style="left:${wx(0)}%"></span>` : ""}<span class="b" style="left:${wx(Math.min(x.a, x.b))}%;width:${Math.max(0.5, wx(Math.max(x.a, x.b)) - wx(Math.min(x.a, x.b)))}%"></span></span><span class="v">${mill(x.v)}</span></div>`).join("");
+  $("r-kpi").innerHTML = [["Cap rate renta corta", pctf(P.cap), `utilidad ${mill(P.noi * 12)}/año ÷ ${mill(A.price + A.furn)}`, diff >= 0 ? "up" : "down"],
+    ["Cap rate arriendo tradicional", pctf(T.cap), `canon ${mill(T.canon)}/mes (${cop(A.rentm2)}/m²${rent.src === "defecto" ? ", valor por defecto" : ""})`, ""],
+    ["Utilidad neta mensual", mill(P.noi), `tradicional: ${mill(T.noi)}`, P.noi >= T.noi ? "up" : "down"],
+    ["Ocupación del mercado", Math.round(m.occ * 100) + "%", `ingreso ${mill(m.rev)}/mes (huésped) · ${rows.length} de ${all.length} anuncios con datos suficientes`, ""]]
+    .map(([a, v, h, c]) => `<div class="kpi"><span class="lab">${a}</span><span class="val ${c}">${v}</span><span class="hint">${h}</span></div>`).join("");
+  const sc = [[.25, "Bajo (P25)"], [.5, "Base"], [.75, "Alto (P75)"]], cells = sc.map(([p]) => { const mm = mk(p); return ["op", "self"].map(g => pnl(mm.rev, mm.occ, g).cap); }), best = Math.max(...cells.flat());
+  $("r-grid").innerHTML = `<thead><tr><th>Escenario</th><th class="n">Operador</th><th class="n">Autogestión</th></tr></thead><tbody>` +
+    sc.map(([, lab], i) => `<tr><td>${lab}</td>${cells[i].map(c => `<td class="n ${c === best ? "best" : ""}" style="color:${c >= T.cap ? "var(--good)" : "var(--bad)"}">${pctf(c)}</td>`).join("")}</tr>`).join("") +
+    `<tr class="trad"><td>Arriendo tradicional</td><td class="n" colspan="2">${pctf(T.cap)}</td></tr></tbody>`;
+  const per = rows.map(r => ({ r, cap: pnl(r.guest, r.occ, MGMT).cap })).sort((a, b) => b.cap - a.cap);
+  const lo = Math.min(0, ...per.map(x => x.cap)), hi = Math.max(T.cap * 1.3, ...per.map(x => x.cap)), pos = v => 100 * (v - lo) / (hi - lo);
+  $("r-pernote").textContent = `Aplica el ingreso y la ocupación observados de cada anuncio de ${z.name} a tu unidad, con ${MGMT === "op" ? "operador" : "autogestión"}. La línea roja es el cap rate del arriendo tradicional (${pctf(T.cap)}): ${per.filter(x => x.cap >= T.cap).length} de ${per.length} anuncios lo superan.`;
+  $("r-per").innerHTML = per.map(({ r, cap }) => `<div class="rrow ${cap >= T.cap ? "" : "below"}" title="${esc(r.l.name)}: ${cop(r.ppn)}/noche · ${Math.round(r.occ * 100)}% ocupación"><span class="nm">${esc(r.l.name)}</span><span class="tr"><span class="fill" style="left:${pos(Math.min(0, cap))}%;width:${Math.abs(pos(cap) - pos(0))}%;background:${z.color}"></span></span><span class="v">${pctf(cap)}</span></div>`).join("") +
+    `<div class="beline" id="r-beline"></div><div class="betag" id="r-betag">${pctf(T.cap)} tradicional</div>`;
+  placeLine("r-per", "r-beline", "r-betag", pos(T.cap));
+}
+function initPrices(data) {
+  INV = (data && data.investment) || {}; AS = INV.assumptions || {};
+  ZRENT = INV.zone_rent_per_m2 || {};
+  $("p-fee").value = String(store.get("ae_fee") || AS.airbnb_fee_pct || 15).replace(".", ",");
+  $("p-be").value = Math.round(+(store.get("ae_be") || AS.break_even_monthly || 4350000)).toLocaleString("es-CO");
+  $("p-fee").addEventListener("input", () => { store.set("ae_fee", feePct()); renderPrices(); if (!$("view-rent").hidden) renderRent(); });
+  $("p-be").addEventListener("input", () => { store.set("ae_be", breakEven()); renderPrices(); });
+  $("p-be").addEventListener("blur", () => { $("p-be").value = Math.round(breakEven()).toLocaleString("es-CO"); });
+  seg("p-basis", BASIS, v => { BASIS = v; store.set("ae_basis", v); renderPrices(); });
+  const field = ([k, lab, unit]) => `<label class="field">${lab} <span><input id="ra-${k}" inputmode="decimal"> ${unit}</span></label>`;
+  $("r-unit").innerHTML = A_DEF.filter(([k]) => UNIT_KEYS.includes(k)).map(field).join("");
+  $("r-agrid").innerHTML = A_DEF.filter(([k]) => !UNIT_KEYS.includes(k)).map(field).join("");
+  A_DEF.forEach(([k]) => $("ra-" + k).addEventListener("input", e => { const v = parseNum(e.target.value); if (isFinite(v)) { A[k] = v; saveUnit(); renderRent(); } }));
+  $("r-mkt").innerHTML = ZONES.map((z, i) => `<option value="${i}">${esc(z.name)}</option>`).join("");
+  const sm = ZONES.findIndex(z => z.name === store.get("ae_mkt"));
+  $("r-mkt").value = String(sm >= 0 ? sm : 0);
+  if (loadUnit()) $("r-unitnote").textContent = "Valores de ejemplo: cámbialos por los de la unidad que quieres evaluar. Se guardan en este navegador. El canon tradicional cambia solo al elegir otra zona.";
+  $("r-mkt").onchange = e => { const z = ZONES[+e.target.value]; store.set("ae_mkt", z.name); A.rentm2 = zoneRent(z.name).v; A.rentZone = z.name; $("ra-rentm2").value = fmtA("rentm2", A.rentm2); saveUnit(); renderRent(); };
+  seg("r-scen", SCEN, v => { SCEN = +v; store.set("ae_scen", v); renderRent(); });
+  seg("r-mgmt", MGMT, v => { MGMT = v; store.set("ae_mgmt", v); renderRent(); });
+  const ro = new ResizeObserver(() => { ["p-rev|p-beline|p-betag", "r-per|r-beline|r-betag"].forEach(s => { const [b, l, t] = s.split("|"); if ($(l) && $(b).dataset.pct) placeLine(b, l, t, +$(b).dataset.pct); }); });
+  ro.observe($("p-rev")); ro.observe($("r-per"));
+}
+
+/* ---------- Tooltip y controles ---------- */
+const tip = $("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.hidden = false; const pad = 14; let x = e.clientX + pad, y = e.clientY + pad; const w = tip.offsetWidth, h = tip.offsetHeight; if (x + w > innerWidth - 8) x = e.clientX - w - pad; if (y + h > innerHeight - 8) y = e.clientY - h - pad; tip.style.left = x + "px"; tip.style.top = y + "px"; }
+function hideTip() { tip.hidden = true; }
+function seg(id, value, cb) {
+  const el = $(id); [...el.children].forEach(b => b.setAttribute("aria-pressed", b.dataset.v === String(value)));
+  el.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; [...el.children].forEach(x => x.setAttribute("aria-pressed", x === b)); cb(b.dataset.v); });
+}
+const VIEWS = ["resumen", "detalle", "precios", "rent"];
+function showView(v) { VIEWS.forEach(k => { const on = k === v; $("tab-" + k).setAttribute("aria-selected", on); $("tab-" + k).tabIndex = on ? 0 : -1; $("view-" + k).hidden = !on; }); store.set("ae_view", v); hideTip();
+  if (v === "resumen") renderSummary(); if (v === "precios") renderPrices(); if (v === "rent") renderRent(); }
+function openListing(label) { renderDetail(label); showView("detalle"); window.scrollTo({ top: 0 }); }
+VIEWS.forEach(v => $("tab-" + v).onclick = () => showView(v));
+document.querySelector(".tabs").addEventListener("keydown", e => { if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return; const cur = VIEWS.find(v => $("tab-" + v).getAttribute("aria-selected") === "true"), nx = VIEWS[(VIEWS.indexOf(cur) + (e.key === "ArrowRight" ? 1 : VIEWS.length - 1)) % VIEWS.length]; showView(nx); $("tab-" + nx).focus(); });
+["hm", "listingTable"].forEach(id => {
+  $(id).addEventListener("click", e => { const r = e.target.closest("tr[data-l]"); if (r && (id === "listingTable" || e.target.closest("th"))) openListing(r.dataset.l); });
+  $(id).addEventListener("keydown", e => { if (e.key !== "Enter") return; const r = e.target.closest("tr[data-l]"); if (r) openListing(r.dataset.l); });
+});
+$("listing").onchange = e => { NOFF = 0; renderDetail(e.target.value); };
+
+/* ---------- Arranque ---------- */
+const real = window.AIRBNB_DATA && (window.AIRBNB_DATA.listings || []).length;
+IS_SAMPLE = !real;
+prepare(real ? window.AIRBNB_DATA : sampleData());
+$("badge").textContent = real ? "Tus datos" : "Datos de ejemplo";
+$("badge").classList.toggle("real", !!real);
+renderStatus();
+seg("period", PERIOD, v => setPeriod(v));
+seg("mInd", MIND, v => { MIND = v; store.set("ae_mind", v); renderMonthly(); });
+seg("p-period", PERIOD, v => setPeriod(v));
+seg("nights", NIGHTS, v => { NIGHTS = +v; store.set("ae_nights", v); renderDetail(ACTIVE); });
+seg("ncaps", NCAPS, v => { NCAPS = +v; store.set("ae_ncaps", v); renderDetail(ACTIVE); });
+$("listing").innerHTML = ZONES.map(z => `<optgroup label="${esc(z.name)}">${z.listings.map(l => `<option value="${esc(l.label)}">${esc(l.name)}</option>`).join("")}</optgroup>`).join("");
+initPrices(real ? window.AIRBNB_DATA : null);
+renderSummary();
+const saved = store.get("ae_listing");
+renderDetail(LIST.some(l => l.label === saved) ? saved : (LIST[0] || {}).label);
+const hash = (location.hash || "").slice(1), savedV = store.get("ae_view");
+showView(VIEWS.includes(hash) ? hash : VIEWS.includes(savedV) ? savedV : "resumen");
+</script>
+</body>
+</html>
